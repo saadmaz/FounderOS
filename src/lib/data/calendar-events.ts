@@ -16,15 +16,18 @@ import { db } from "@/lib/firebase/client";
 import type { CalendarEvent, RecurrenceFrequency } from "@/lib/types";
 import { now } from "./firestore-helpers";
 import { notifyGoogleSync } from "./google-calendar-notify";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/calendarEvents`;
 
 export function useCalendarEvents(workspaceId: string | null) {
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope);
   return useCollection<CalendarEvent>(
-    workspaceId ? path(workspaceId) : null,
-    [orderBy("startsAt", "asc")],
-    [workspaceId]
+    workspaceId && filter ? path(workspaceId) : null,
+    [...(filter ?? []), orderBy("startsAt", "asc")],
+    [workspaceId, scopeKey(scope)]
   );
 }
 

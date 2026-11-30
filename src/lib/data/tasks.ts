@@ -16,17 +16,19 @@ import { db } from "@/lib/firebase/client";
 import type { RecurrenceFrequency, Task, TaskStatus } from "@/lib/types";
 import { now } from "./firestore-helpers";
 import { notifyGoogleSync } from "./google-calendar-notify";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/tasks`;
 
 export function useTasks(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("order", "asc")]
-    : [orderBy("order", "asc")];
-  return useCollection<Task>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("order", "asc")];
+  return useCollection<Task>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
 }
 
@@ -34,10 +36,12 @@ export function useTasks(workspaceId: string | null, companyId?: string) {
  * + a client-side filter - a task stays visible on its contact even if
  * that contact's company field is later changed. */
 export function useTasksByContact(workspaceId: string | null, contactId: string | null) {
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope);
   return useCollection<Task>(
-    workspaceId && contactId ? path(workspaceId) : null,
-    [where("contactId", "==", contactId), orderBy("order", "asc")],
-    [workspaceId, contactId]
+    workspaceId && contactId && filter ? path(workspaceId) : null,
+    [where("contactId", "==", contactId), ...(filter ?? []), orderBy("order", "asc")],
+    [workspaceId, contactId, scopeKey(scope)]
   );
 }
 

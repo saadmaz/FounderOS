@@ -8,22 +8,23 @@ import {
   increment,
   orderBy,
   updateDoc,
-  where,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import type { Idea, IdeaStatus } from "@/lib/types";
 import { now } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/ideas`;
 
 export function useIdeas(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("createdAt", "desc")]
-    : [orderBy("createdAt", "desc")];
-  return useCollection<Idea>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("createdAt", "desc")];
+  return useCollection<Idea>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
 }
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { doc, getDoc } from "firebase/firestore";
 import { ArrowRight, Loader2, Lock, User } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -17,11 +16,9 @@ import {
 } from "@/lib/auth/actions";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { authErrorMessage } from "@/lib/auth/error-messages";
-import { db } from "@/lib/firebase/client";
 import { getInvite } from "@/lib/data/invites";
-import { getWorkspace } from "@/lib/data/workspace";
 import { useUIStore } from "@/lib/store/ui-store";
-import { ROLES, type Invite } from "@/lib/types";
+import { roleLabel as labelFor, type Invite } from "@/lib/types";
 
 export default function InvitePage() {
   const { inviteId } = useParams<{ inviteId: string }>();
@@ -30,7 +27,6 @@ export default function InvitePage() {
   const setBootstrapLocked = useUIStore((s) => s.setWorkspaceBootstrapLocked);
 
   const [invite, setInvite] = useState<Invite | null | undefined>(undefined); // undefined = loading
-  const [otherWorkspaceName, setOtherWorkspaceName] = useState<string | null>(null);
   const [mode, setMode] = useState<"signup" | "signin">("signup");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -42,25 +38,14 @@ export default function InvitePage() {
     getInvite(inviteId).then(setInvite);
   }, [inviteId]);
 
-  // If a signed-in, matching-email user already belongs to a different
-  // workspace, accepting will move them - surface that up front rather than
-  // silently reassigning them (this app is one-workspace-per-user; see the
-  // accept-invite route for the actual overwrite).
-  useEffect(() => {
-    if (!user || !invite) return;
-    if (user.email?.toLowerCase() !== invite.email) return;
-    (async () => {
-      const pointerSnap = await getDoc(doc(db, "userWorkspaces", user.uid));
-      const currentId = pointerSnap.exists() ? (pointerSnap.data().primaryWorkspaceId as string) : null;
-      if (currentId && currentId !== invite.workspaceId) {
-        const ws = await getWorkspace(currentId);
-        setOtherWorkspaceName(ws?.name ?? "your current workspace");
-      }
-    })();
-  }, [user, invite]);
-
-  const roleLabel = invite ? (ROLES.find((r) => r.value === invite.role)?.label ?? invite.role) : "";
+  const roleLabel = invite
+    ? invite.role === "cofounder" && invite.companyName
+      ? `${labelFor(invite.role)} of ${invite.companyName}`
+      : labelFor(invite.role)
+    : "";
   const expired = invite ? new Date().getTime() > invite.expiresAt : false;
+  // Co-founders land on the company they were added to.
+  const landingPath = invite?.role === "cofounder" && invite.companyId ? `/companies/${invite.companyId}` : "/dashboard";
 
   async function handleAccept() {
     setError(null);
@@ -68,7 +53,10 @@ export default function InvitePage() {
     try {
       await acceptInvite(inviteId);
       setAccepted(true);
-      router.replace("/dashboard");
+      // Full reload: the workspace provider already loaded this user's
+      // previous workspace and won't re-read the pointer on its own.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- intentional full reload
+      window.location.assign(landingPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't accept the invite. Try again.");
     } finally {
@@ -92,7 +80,7 @@ export default function InvitePage() {
       }
       await acceptInvite(inviteId);
       setAccepted(true);
-      router.replace("/dashboard");
+      router.replace(landingPath);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -109,7 +97,7 @@ export default function InvitePage() {
       await signInWithGoogle();
       await acceptInvite(inviteId);
       setAccepted(true);
-      router.replace("/dashboard");
+      router.replace(landingPath);
     } catch (err) {
       setError(authErrorMessage(err));
     } finally {
@@ -197,11 +185,9 @@ export default function InvitePage() {
         <p className="mt-1.5 text-sm text-muted-foreground">
           {invite.invitedByName} invited you to join as {roleLabel}.
         </p>
-        {otherWorkspaceName && (
-          <p className="mt-4 rounded-md bg-warning/10 px-3 py-2 text-sm text-warning">
-            Accepting will replace {otherWorkspaceName} as your workspace.
-          </p>
-        )}
+        <p className="mt-4 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+          You&apos;ll keep your own workspace too - switch between them from the sidebar.
+        </p>
         {error && <p className="mt-4 rounded-md bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
         <Button className="mt-6 w-full gap-1.5" onClick={handleAccept} disabled={submitting}>
           {submitting ? <Loader2 className="size-4 animate-spin" /> : <>Accept invite <ArrowRight className="size-4" /></>}

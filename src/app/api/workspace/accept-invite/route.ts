@@ -44,6 +44,7 @@ export async function POST(request: Request) {
         workspaceId: string;
         email: string;
         role: Role;
+        companyId?: string;
         status: string;
         expiresAt: number;
       };
@@ -62,12 +63,18 @@ export async function POST(request: Request) {
       if (!INVITABLE_ROLES.includes(invite.role)) {
         return { status: 400, error: "This invite has an invalid role" } as const;
       }
+      const isCofounderInvite = invite.role === "cofounder";
+      if (isCofounderInvite && !invite.companyId) {
+        return { status: 400, error: "This invite is missing its company" } as const;
+      }
 
       const ts = Date.now();
       const memberRef = db.doc(`workspaces/${invite.workspaceId}/members/${decoded.uid}`);
       const memberSnap = await tx.get(memberRef);
-      // Re-accepting into a workspace you already belong to must not
-      // overwrite your existing role (e.g. demote/promote an existing owner).
+      const pointerRef = db.doc(`userWorkspaces/${decoded.uid}`);
+      const pointerSnap = await tx.get(pointerRef);
+      const existing = memberSnap.data() as { role?: Role; companyIds?: string[] } | undefined;
+
       if (!memberSnap.exists) {
         tx.set(memberRef, {
           workspaceId: invite.workspaceId,
@@ -75,14 +82,29 @@ export async function POST(request: Request) {
           displayName: decoded.name ?? decoded.email,
           ...(decoded.picture ? { photoURL: decoded.picture } : {}),
           role: invite.role,
+          ...(isCofounderInvite ? { companyIds: [invite.companyId] } : {}),
           createdAt: ts,
         });
+      } else if (isCofounderInvite && existing?.role === "cofounder") {
+        // Already a co-founder of another company here: add this one.
+        const companyIds = new Set(existing.companyIds ?? []);
+        companyIds.add(invite.companyId!);
+        tx.update(memberRef, { companyIds: [...companyIds] });
       }
+      // Otherwise they're already a member with equal or wider access -
+      // re-accepting must never change an existing role (e.g. demote an owner).
+
       tx.update(inviteRef, { status: "accepted", acceptedAt: ts, acceptedBy: decoded.uid });
-      // Intentionally overwrites any prior workspace pointer - this app is
-      // one-workspace-per-user, and the client warns before calling this
-      // route if the user already belongs to a different workspace.
-      tx.set(db.doc(`userWorkspaces/${decoded.uid}`), { primaryWorkspaceId: invite.workspaceId });
+
+      // Users can belong to several workspaces (their own plus any they're
+      // invited into). Joining one adds it to their list and opens it, but
+      // keeps the others reachable from the workspace switcher.
+      const pointer = pointerSnap.data() as { primaryWorkspaceId?: string; workspaceIds?: string[] } | undefined;
+      const workspaceIds = new Set(
+        pointer?.workspaceIds ?? (pointer?.primaryWorkspaceId ? [pointer.primaryWorkspaceId] : [])
+      );
+      workspaceIds.add(invite.workspaceId);
+      tx.set(pointerRef, { primaryWorkspaceId: invite.workspaceId, workspaceIds: [...workspaceIds] });
       return { status: 200, workspaceId: invite.workspaceId } as const;
     });
 

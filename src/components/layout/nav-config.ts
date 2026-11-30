@@ -24,6 +24,9 @@ export interface NavItem {
   /** Every section is built out; kept as an explicit flag rather than removed
    *  outright so a future in-progress page has somewhere to signal it. */
   ready: boolean;
+  /** Hidden from company-scoped co-founders: workspace-wide pages with no
+   *  per-company data for them to see. */
+  workspaceOnly?: boolean;
 }
 
 export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -55,7 +58,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { label: "Goals", href: "/goals", icon: Target, ready: true },
       { label: "Ideas", href: "/ideas", icon: Lightbulb, ready: true },
-      { label: "Learning", href: "/learning", icon: BookOpen, ready: true },
+      { label: "Learning", href: "/learning", icon: BookOpen, ready: true, workspaceOnly: true },
       { label: "Analytics", href: "/analytics", icon: BarChart3, ready: true },
     ],
   },
@@ -69,3 +72,11 @@ export const SETTINGS_ITEM: NavItem = {
 };
 
 export const ALL_NAV_ITEMS = [...NAV_SECTIONS.flatMap((s) => s.items), SETTINGS_ITEM];
+
+/** Nav sections as a given member should see them. */
+export function navSectionsFor(isCofounder: boolean) {
+  if (!isCofounder) return NAV_SECTIONS;
+  return NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => !i.workspaceOnly) })).filter(
+    (s) => s.items.length > 0
+  );
+}

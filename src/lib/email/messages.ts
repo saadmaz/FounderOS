@@ -53,7 +53,7 @@ export function inviteEmail(
 ): EmailMessage {
   const heading = `You're invited to join ${workspaceName}`;
   const paragraphs = [
-    `${inviterName} invited you to join ${workspaceName} on FounderOS as ${roleLabel === "Admin" ? "an" : "a"} ${roleLabel}.`,
+    `${inviterName} invited you to join ${workspaceName} on FounderOS as ${/^[AEIOU]/.test(roleLabel) ? "an" : "a"} ${roleLabel}.`,
     "Click the button below to accept and set up your account. This invite expires in 7 days.",
   ];
   return {

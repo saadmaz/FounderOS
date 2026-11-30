@@ -25,13 +25,54 @@ service cloud.firestore {
       return isMember(workspaceId) && role(workspaceId) in ['owner', 'admin', 'manager'];
     }
 
-    // day-to-day contributors: everyone except viewer
+    // day-to-day contributors: every workspace-wide role except viewer.
+    // An explicit list (not "!= viewer") so the company-scoped 'cofounder'
+    // role never inherits workspace-wide write access.
     function canContribute(workspaceId) {
-      return isMember(workspaceId) && role(workspaceId) != 'viewer';
+      return isMember(workspaceId) &&
+        role(workspaceId) in ['owner', 'admin', 'manager', 'employee', 'accountant'];
     }
 
     function isInvitableRole(r) {
-      return r in ['admin', 'manager', 'employee', 'accountant', 'viewer'];
+      return r in ['admin', 'manager', 'employee', 'accountant', 'viewer', 'cofounder'];
+    }
+
+    // ----- Company-scoped co-founders -----
+    // A 'cofounder' member sees and edits only records whose companyId is in
+    // their member doc's companyIds - everything else in the workspace is
+    // invisible to them. Every other role is a full workspace member.
+    function isFullMember(workspaceId) {
+      return isMember(workspaceId) && role(workspaceId) != 'cofounder';
+    }
+
+    function isCofounderOf(workspaceId, companyId) {
+      return isMember(workspaceId) && role(workspaceId) == 'cofounder' &&
+        companyId is string &&
+        companyId in memberDoc(workspaceId).data.get('companyIds', []);
+    }
+
+    // Read access for any record carrying a companyId.
+    function canReadCompanyRecord(workspaceId) {
+      return isFullMember(workspaceId) ||
+        isCofounderOf(workspaceId, resource.data.get('companyId', null));
+    }
+
+    // A co-founder's create/update/delete: the record must belong to one of
+    // their companies before and after the write (no moving records out).
+    function cofounderCanWrite(workspaceId) {
+      return (request.method == 'create' &&
+          isCofounderOf(workspaceId, request.resource.data.get('companyId', null))) ||
+        (request.method == 'update' &&
+          isCofounderOf(workspaceId, resource.data.get('companyId', null)) &&
+          isCofounderOf(workspaceId, request.resource.data.get('companyId', null))) ||
+        (request.method == 'delete' &&
+          isCofounderOf(workspaceId, resource.data.get('companyId', null)));
+    }
+
+    // Activity/progress logs have no companyId of their own - they inherit
+    // the company of the parent record they hang off (contact, deal, goal).
+    function parentCompany(workspaceId, collectionName, parentId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)/$(collectionName)/$(parentId)).data.get('companyId', null);
     }
 
     function isOwnerOrAdmin(workspaceId) {
@@ -69,7 +110,10 @@ service cloud.firestore {
       allow create: if isOwnerOrAdmin(request.resource.data.workspaceId) &&
         request.resource.data.invitedBy == request.auth.uid &&
         request.resource.data.status == 'pending' &&
-        isInvitableRole(request.resource.data.role);
+        isInvitableRole(request.resource.data.role) &&
+        (request.resource.data.role != 'cofounder' ||
+          (request.resource.data.companyId is string &&
+            exists(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)/companies/$(request.resource.data.companyId))));
       // No client updates at all: revoking deletes the doc (revokeInvite),
       // and accepting is server-side. Allowing updates would let an admin
       // rewrite an existing invite's role/email or un-revoke it.
@@ -109,126 +153,138 @@ service cloud.firestore {
       }
 
       match /companies/{companyId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canManage(workspaceId);
+        allow read: if isFullMember(workspaceId) || isCofounderOf(workspaceId, companyId);
+        // Co-founders may edit their company but never create or delete one.
+        allow update: if canManage(workspaceId) || isCofounderOf(workspaceId, companyId);
+        allow create, delete: if canManage(workspaceId);
       }
 
       match /projects/{projectId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canManage(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canManage(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       match /tasks/{taskId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       match /timeEntries/{entryId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // ----- Time off: days marked as not-working for a "work" company -----
       match /timeOff/{entryId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // ----- Finance: money members put in on a company's behalf
       // (expenses, budgets, vendors, investments) - not the company's own
       // revenue/client invoicing, which lives in a different system. -----
       match /expenses/{expenseId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canManageFinance(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canManageFinance(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       match /budgets/{budgetId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canManageFinance(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canManageFinance(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       match /vendors/{vendorId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canManageFinance(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canManageFinance(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       match /investments/{investmentId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canManageFinance(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canManageFinance(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // ----- CRM: contacts, deals -----
       match /contacts/{contactId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       match /contactActivity/{activityId} {
-        allow read: if isMember(workspaceId);
-        allow create, delete: if canContribute(workspaceId);
+        allow read: if isFullMember(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'contacts', resource.data.contactId));
+        allow create: if canContribute(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'contacts', request.resource.data.contactId));
+        allow delete: if canContribute(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'contacts', resource.data.contactId));
       }
 
       match /deals/{dealId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // Flat like every other collection here (see documents/companyId)
       // rather than nested under /deals/{dealId} - keeps every collection
       // one level deep under the workspace, filtered by a plain field.
       match /dealActivity/{activityId} {
-        allow read: if isMember(workspaceId);
-        allow create, delete: if canContribute(workspaceId);
+        allow read: if isFullMember(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'deals', resource.data.dealId));
+        allow create: if canContribute(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'deals', request.resource.data.dealId));
+        allow delete: if canContribute(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'deals', resource.data.dealId));
       }
 
       // ----- Documents -----
       match /documents/{documentId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // Flat like contactActivity/dealActivity above - a company's dated
       // notes, filtered by companyId rather than nested under /companies.
       match /companyNotes/{noteId} {
-        allow read: if isMember(workspaceId);
-        allow create, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // ----- Calendar -----
       match /calendarEvents/{eventId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // ----- Meetings -----
       match /meetings/{meetingId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // ----- Goals (structural/planning, like companies & projects) -----
       match /goals/{goalId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canManage(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canManage(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // Append-only progress-history log for goals (see GoalProgressEntry) -
       // flat, filtered by goalId, same convention as dealActivity/
       // contactActivity. No update/delete: it's a log, not editable state.
       match /goalProgress/{entryId} {
-        allow read: if isMember(workspaceId);
-        allow create: if canManage(workspaceId);
+        allow read: if isFullMember(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'goals', resource.data.goalId));
+        allow create: if canManage(workspaceId) ||
+          isCofounderOf(workspaceId, parentCompany(workspaceId, 'goals', request.resource.data.goalId));
       }
 
       // ----- Ideas -----
       match /ideas/{ideaId} {
-        allow read: if isMember(workspaceId);
-        allow create, update, delete: if canContribute(workspaceId);
+        allow read: if canReadCompanyRecord(workspaceId);
+        allow create, update, delete: if canContribute(workspaceId) || cofounderCanWrite(workspaceId);
       }
 
       // ----- Learning -----
       match /learningItems/{itemId} {
-        allow read: if isMember(workspaceId);
+        allow read: if isFullMember(workspaceId);
         allow create, update, delete: if canContribute(workspaceId);
       }
     }

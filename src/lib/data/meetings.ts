@@ -16,17 +16,19 @@ import { db } from "@/lib/firebase/client";
 import type { Meeting, MeetingStatus, RecurrenceFrequency } from "@/lib/types";
 import { now, omitUndefined } from "./firestore-helpers";
 import { notifyGoogleSync } from "./google-calendar-notify";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/meetings`;
 
 export function useMeetings(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("scheduledAt", "desc")]
-    : [orderBy("scheduledAt", "desc")];
-  return useCollection<Meeting>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("scheduledAt", "desc")];
+  return useCollection<Meeting>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
 }
 

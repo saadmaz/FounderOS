@@ -4,18 +4,20 @@ import { addDoc, collection, doc, orderBy, updateDoc, where, deleteDoc } from "f
 import { db } from "@/lib/firebase/client";
 import type { Contact, ContactActivity, ContactActivityType } from "@/lib/types";
 import { now, omitUndefined, withFieldDeletes } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/contacts`;
 const activityPath = (workspaceId: string) => `workspaces/${workspaceId}/contactActivity`;
 
 export function useContacts(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("name", "asc")]
-    : [orderBy("name", "asc")];
-  return useCollection<Contact>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("name", "asc")];
+  return useCollection<Contact>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
 }
 

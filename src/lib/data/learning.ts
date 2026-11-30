@@ -4,13 +4,16 @@ import { addDoc, collection, deleteDoc, doc, orderBy, updateDoc } from "firebase
 import { db } from "@/lib/firebase/client";
 import type { LearningItem } from "@/lib/types";
 import { now } from "./firestore-helpers";
+import { useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/learningItems`;
 
 export function useLearningItems(workspaceId: string | null) {
+  // No companyId on learning items, so co-founders (company-scoped) get none.
+  const scope = useCompanyScope();
   return useCollection<LearningItem>(
-    workspaceId ? path(workspaceId) : null,
+    workspaceId && !scope ? path(workspaceId) : null,
     [orderBy("createdAt", "desc")],
     [workspaceId]
   );

@@ -26,6 +26,7 @@ import { CompanyDocumentsPanel } from "@/components/companies/company-documents-
 import { FinancePanel } from "@/components/finance/finance-panel";
 import { CompanyMeetingsPanel } from "@/components/companies/company-meetings-panel";
 import { CompanyNotesPanel } from "@/components/companies/company-notes-panel";
+import { CompanyPeoplePanel } from "@/components/companies/company-people-panel";
 import { ProjectFormDialog } from "@/components/projects/project-form-dialog";
 import { ProjectList } from "@/components/projects/project-list";
 import { TaskDetailSheet } from "@/components/tasks/task-detail-sheet";
@@ -76,6 +77,7 @@ const COMPANY_TABS = [
   "crm",
   "documents",
   "notes",
+  "people",
 ] as const;
 
 // Same rationale as LINK_LABELS above - `capitalize` on the raw tab value
@@ -90,6 +92,7 @@ const TAB_LABELS: Record<(typeof COMPANY_TABS)[number], string> = {
   crm: "CRM",
   documents: "Documents",
   notes: "Notes",
+  people: "People",
 };
 
 export default function CompanyDetailPage() {
@@ -127,7 +130,7 @@ export default function CompanyDetailPage() {
   ).length;
 
   if (companiesLoading) {
-    return <DetailPageSkeleton avatar tabs={8} />;
+    return <DetailPageSkeleton avatar tabs={9} />;
   }
   if (!company) return notFound();
 
@@ -295,6 +298,9 @@ export default function CompanyDetailPage() {
         </TabsContent>
         <TabsContent value="notes" className="flex min-w-0 flex-1">
           <CompanyNotesPanel company={company} />
+        </TabsContent>
+        <TabsContent value="people" className="flex min-w-0 flex-1">
+          <CompanyPeoplePanel company={company} />
         </TabsContent>
       </Tabs>
 
