@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckSquare, Clock, Pencil, Plus, Target, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckSquare, Clock, Pencil, Plus, Target, Trash2, Wallet } from "lucide-react";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -23,11 +23,12 @@ import { TaskFormDialog } from "@/components/tasks/task-form-dialog";
 import { TaskTable } from "@/components/tasks/task-table";
 import { useConfirm } from "@/lib/confirm/confirm-provider";
 import { useCompanies } from "@/lib/data/companies";
+import { useExpenses } from "@/lib/data/expenses";
 import { useMembers } from "@/lib/data/members";
 import { deleteProject, updateProject, useProjects } from "@/lib/data/projects";
 import { useTasks } from "@/lib/data/tasks";
 import { useTimeEntries } from "@/lib/data/time-entries";
-import { formatDate, formatHours, sumHours, sumTaskEstimatedHours, taskMinutesSpent } from "@/lib/format";
+import { formatDate, formatHours, formatMixedCurrencyTotal, sumHours, sumTaskEstimatedHours, taskMinutesSpent } from "@/lib/format";
 import { projectStatusLabel } from "@/lib/labels";
 import { PROJECT_STATUSES, type ProjectStatus, type Task } from "@/lib/types";
 import { useWorkspace } from "@/lib/workspace/workspace-provider";
@@ -48,6 +49,13 @@ export default function ProjectDetailPage() {
   const [editProjectOpen, setEditProjectOpen] = useState(false);
 
   const project = projects.find((p) => p.id === projectId);
+  // Company-scoped query (an index already exists for it), filtered to this
+  // project client-side.
+  const { data: companyExpenses } = useExpenses(project ? (workspace?.id ?? null) : null, project?.companyId);
+  const projectExpenses = useMemo(
+    () => companyExpenses.filter((e) => e.projectId === projectId),
+    [companyExpenses, projectId]
+  );
   const company = companies.find((c) => c.id === project?.companyId);
   const owner = project?.ownerId ? members.find((m) => m.id === project.ownerId) : undefined;
   const tasks = useMemo(() => allTasks.filter((t) => t.projectId === projectId), [allTasks, projectId]);
@@ -178,7 +186,7 @@ export default function ProjectDetailPage() {
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-3 gap-3 sm:max-w-md">
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:max-w-xl sm:grid-cols-4">
           <StatCard label="Tasks" value={`${completed}/${tasks.length}`} icon={CheckSquare} accent="text-warning" accentBg="bg-warning/10" />
           <StatCard label="Actual Hours" value={formatHours(actualHours)} icon={Clock} accent="text-analytics-pink" accentBg="bg-analytics-pink/10" />
           <StatCard
@@ -187,6 +195,13 @@ export default function ProjectDetailPage() {
             icon={Target}
             accent="text-analytics-cyan"
             accentBg="bg-analytics-cyan/10"
+          />
+          <StatCard
+            label={`Spent · ${projectExpenses.length} expense${projectExpenses.length === 1 ? "" : "s"}`}
+            value={formatMixedCurrencyTotal(projectExpenses)}
+            icon={Wallet}
+            accent="text-danger"
+            accentBg="bg-danger/10"
           />
         </div>
       </div>

@@ -16,6 +16,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,7 @@ import {
 } from "@/lib/data/expenses";
 import { deleteInvestment, setInvestmentStatus, useInvestments } from "@/lib/data/investments";
 import { useMembers } from "@/lib/data/members";
+import { useProjects } from "@/lib/data/projects";
 import {
   expensePayerKey,
   fundsMovements,
@@ -252,6 +254,8 @@ export function FinancePanel({ company }: { company?: Company }) {
   );
   const { data: investments, loading: investmentsLoading } = useInvestments(workspaceId, company?.id);
   const { data: members } = useMembers(workspaceId);
+  const { data: projects } = useProjects(workspaceId, company?.id);
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
   const [companyFilter, setCompanyFilter] = useState<string>("all");
 
@@ -276,6 +280,7 @@ export function FinancePanel({ company }: { company?: Company }) {
   const [expenseSearch, setExpenseSearch] = useState("");
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState<string>("all");
   const [expenseStatusFilter, setExpenseStatusFilter] = useState<string>("all");
+  const [expenseProjectFilter, setExpenseProjectFilter] = useState<string>("all");
   const [expenseDateRange, setExpenseDateRange] = useState<DateRangePreset>("all");
   const [expenseSort, setExpenseSort] = useState<ExpenseSortState>(null);
 
@@ -308,10 +313,13 @@ export function FinancePanel({ company }: { company?: Company }) {
     expenseSearch.trim() !== "" ||
     expenseCategoryFilter !== "all" ||
     expenseStatusFilter !== "all" ||
+    expenseProjectFilter !== "all" ||
     expenseDateRange !== "all";
   const visibleExpenses = useMemo(() => {
     let list = scopedExpenses;
     if (expenseCategoryFilter !== "all") list = list.filter((e) => e.category === expenseCategoryFilter);
+    if (expenseProjectFilter === "none") list = list.filter((e) => !e.projectId);
+    else if (expenseProjectFilter !== "all") list = list.filter((e) => e.projectId === expenseProjectFilter);
     if (expenseStatusFilter === "company") list = list.filter((e) => !isReimbursable(e));
     else if (expenseStatusFilter !== "all")
       list = list.filter((e) => isReimbursable(e) && e.status === expenseStatusFilter);
@@ -331,7 +339,15 @@ export function FinancePanel({ company }: { company?: Company }) {
       });
     }
     return list;
-  }, [scopedExpenses, expenseCategoryFilter, expenseStatusFilter, expenseDateRange, expenseSearch, expenseSort]);
+  }, [
+    scopedExpenses,
+    expenseCategoryFilter,
+    expenseStatusFilter,
+    expenseProjectFilter,
+    expenseDateRange,
+    expenseSearch,
+    expenseSort,
+  ]);
   function toggleExpenseSort(key: "date" | "amount") {
     setExpenseSort((prev) => {
       if (!prev || prev.key !== key) return { key, dir: "desc" };
@@ -448,6 +464,7 @@ export function FinancePanel({ company }: { company?: Company }) {
     setExpenseSearch("");
     setExpenseCategoryFilter("all");
     setExpenseStatusFilter("all");
+    setExpenseProjectFilter("all");
     setExpenseDateRange("all");
   }
   /** Exports exactly what's currently listed - same search/category/status/
@@ -455,8 +472,8 @@ export function FinancePanel({ company }: { company?: Company }) {
    * you were looking at. */
   function handleExportExpenses() {
     const header = company
-      ? ["Date", "Title", "Category", "Vendor", "Paid from", "Paid by", "Status", "Currency", "Amount", "Logged by", "Description"]
-      : ["Date", "Company", "Title", "Category", "Vendor", "Paid from", "Paid by", "Status", "Currency", "Amount", "Logged by", "Description"];
+      ? ["Date", "Title", "Project", "Category", "Vendor", "Paid from", "Paid by", "Status", "Currency", "Amount", "Logged by", "Description"]
+      : ["Date", "Company", "Title", "Project", "Category", "Vendor", "Paid from", "Paid by", "Status", "Currency", "Amount", "Logged by", "Description"];
     downloadCsv(
       company
         ? `${company.name}-expenses-${toDateInputValue()}.csv`
@@ -467,6 +484,7 @@ export function FinancePanel({ company }: { company?: Company }) {
         if (!company) row.push(companyById.get(e.companyId)?.name ?? "");
         row.push(
           e.title,
+          (e.projectId && projectById.get(e.projectId)?.name) || "",
           EXPENSE_CATEGORIES.find((c) => c.value === e.category)?.label ?? e.category,
           e.vendor ?? "",
           isReimbursable(e) ? "Paid personally" : "Company funds",
@@ -681,6 +699,26 @@ export function FinancePanel({ company }: { company?: Company }) {
                     <SelectItem value="company">Company funds</SelectItem>
                   </SelectContent>
                 </Select>
+                {projects.length > 0 && (
+                  <Select value={expenseProjectFilter} onValueChange={(v) => setExpenseProjectFilter(v ?? "all")}>
+                    <SelectTrigger className="w-36">
+                      <SelectValue placeholder="Project">
+                        {(v: string) =>
+                          v === "all" ? "Project" : v === "none" ? "No project" : (projectById.get(v)?.name ?? "Project")
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All projects</SelectItem>
+                      <SelectItem value="none">No project</SelectItem>
+                      {projects.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
                 <Select value={expenseDateRange} onValueChange={(v) => setExpenseDateRange((v ?? "all") as DateRangePreset)}>
                   <SelectTrigger className="w-32">
                     <SelectValue>
@@ -787,6 +825,14 @@ export function FinancePanel({ company }: { company?: Company }) {
                               <p className="truncate text-sm font-medium">
                                 {e.title || e.description || "Untitled expense"}
                               </p>
+                              {e.projectId && projectById.get(e.projectId) && (
+                                <Link
+                                  href={`/projects/${e.projectId}`}
+                                  className="block truncate text-xs font-medium text-primary hover:underline"
+                                >
+                                  {projectById.get(e.projectId)?.name}
+                                </Link>
+                              )}
                               {e.description && e.title && (
                                 <p className="truncate text-xs text-muted-foreground">{e.description}</p>
                               )}
@@ -1253,6 +1299,7 @@ export function FinancePanel({ company }: { company?: Company }) {
             memberId={user.uid}
             members={members}
             companies={companies}
+            projects={projects}
             expense={editingExpense}
           />
           <BudgetFormDialog

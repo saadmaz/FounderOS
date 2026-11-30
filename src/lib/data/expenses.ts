@@ -119,6 +119,15 @@ export async function setExpenseFunding(
   });
 }
 
+/** Sets or clears the project an expense is tagged to (deleteField to
+ * clear, same reasoning as setExpenseStatus). */
+export async function setExpenseProject(workspaceId: string, expenseId: string, projectId: string | undefined) {
+  return updateDoc(doc(db, path(workspaceId), expenseId), {
+    projectId: projectId ?? deleteField(),
+    updatedAt: now(),
+  });
+}
+
 /** Same as setExpenseStatus("reimbursed") but for many expenses in one
  * Firestore batch (a single payout covering several logged expenses),
  * chunked at 400 writes/batch (Firestore's limit is 500). */
@@ -175,6 +184,7 @@ export async function rolloverRecurringExpenses(workspaceId: string, expenses: E
         omitUndefined({
           companyId: latest.companyId,
           title: latest.title,
+          projectId: latest.projectId,
           vendor: latest.vendor,
           category: latest.category,
           amount: latest.amount,

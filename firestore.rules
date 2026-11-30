@@ -75,6 +75,19 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/workspaces/$(workspaceId)/$(collectionName)/$(parentId)).data.get('companyId', null);
     }
 
+    // An expense tagged to a project must use a project of the same company.
+    // Only checked when projectId is set or changed, so a project deleted
+    // later doesn't lock its old expenses against edits.
+    function expenseProjectValid(workspaceId) {
+      let next = request.resource.data.get('projectId', null);
+      return request.method == 'delete' ||
+        next == null ||
+        (request.method == 'update' && next == resource.data.get('projectId', null) &&
+          request.resource.data.get('companyId', null) == resource.data.get('companyId', null)) ||
+        (next is string && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/projects/$(next)) &&
+          parentCompany(workspaceId, 'projects', next) == request.resource.data.get('companyId', null));
+    }
+
     function isOwnerOrAdmin(workspaceId) {
       return isMember(workspaceId) && role(workspaceId) in ['owner', 'admin'];
     }
@@ -185,7 +198,8 @@ service cloud.firestore {
       // revenue/client invoicing, which lives in a different system. -----
       match /expenses/{expenseId} {
         allow read: if canReadCompanyRecord(workspaceId);
-        allow create, update, delete: if canManageFinance(workspaceId) || cofounderCanWrite(workspaceId);
+        allow create, update, delete: if (canManageFinance(workspaceId) || cofounderCanWrite(workspaceId)) &&
+          expenseProjectValid(workspaceId);
       }
 
       match /budgets/{budgetId} {

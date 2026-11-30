@@ -32,6 +32,7 @@ import { omitUndefined } from "@/lib/data/firestore-helpers";
 import {
   createExpense,
   setExpenseFunding,
+  setExpenseProject,
   setExpenseRecurring,
   setExpenseStatus,
   updateExpense,
@@ -47,12 +48,14 @@ import {
   type Company,
   type Expense,
   type FinanceAttachment,
+  type Project,
   type WorkspaceMember,
 } from "@/lib/types";
 
 const schema = z.object({
   companyId: z.string().min(1, "Pick a company"),
   title: z.string().min(1, "Give the expense a name").max(150),
+  projectId: z.string(), // "" = not tied to a project
   category: z.enum(["software", "payroll", "marketing", "office", "travel", "legal", "other"]),
   vendor: z.string().optional(),
   amount: z
@@ -73,9 +76,12 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+const NO_PROJECT = "__none";
+
 const emptyDefaults = (companies: Company[]): FormValues => ({
   companyId: companies[0]?.id ?? "",
   title: "",
+  projectId: "",
   category: "software",
   vendor: "",
   amount: "",
@@ -104,6 +110,7 @@ export function ExpenseFormDialog({
   memberId,
   members,
   companies,
+  projects,
   expense,
 }: {
   open: boolean;
@@ -112,6 +119,8 @@ export function ExpenseFormDialog({
   memberId: string;
   members: WorkspaceMember[];
   companies: Company[];
+  /** Projects the expense can be tagged to - filtered to the chosen company. */
+  projects: Project[];
   expense?: Expense | null;
 }) {
   const [submitting, setSubmitting] = useState(false);
@@ -148,6 +157,7 @@ export function ExpenseFormDialog({
       reset({
         companyId: expense.companyId,
         title: expense.title,
+        projectId: expense.projectId ?? "",
         category: expense.category,
         vendor: expense.vendor ?? "",
         amount: String(expense.amount),
@@ -216,8 +226,14 @@ export function ExpenseFormDialog({
         // reimbursedAt/reimbursedBy and recurringInterval clearable via
         // deleteField() - this update can only omit fields, never clear a
         // stored one, so it must never touch either itself.
+        const projectId = values.projectId || undefined;
+        // Clear a removed project before the main update, and set a new one
+        // in the same write as companyId - firestore.rules checks the
+        // project belongs to the expense's company.
+        if (!projectId && expense.projectId) await setExpenseProject(workspaceId, expense.id, undefined);
         await updateExpense(workspaceId, expense.id, omitUndefined({
           companyId: values.companyId,
+          projectId,
           title: values.title,
           category: values.category,
           vendor: values.vendor || undefined,
@@ -248,6 +264,7 @@ export function ExpenseFormDialog({
         const reimbursedNow = status === "reimbursed";
         await createExpense(workspaceId, omitUndefined({
           companyId: values.companyId,
+          projectId: values.projectId || undefined,
           title: values.title,
           category: values.category,
           vendor: values.vendor || undefined,
@@ -273,6 +290,8 @@ export function ExpenseFormDialog({
     }
   }
 
+  const companyProjects = projects.filter((p) => p.companyId === watch("companyId"));
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -282,7 +301,14 @@ export function ExpenseFormDialog({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-1.5">
             <Label>Company</Label>
-            <Select value={watch("companyId")} onValueChange={(v) => setValue("companyId", v ?? "")}>
+            <Select
+              value={watch("companyId")}
+              onValueChange={(v) => {
+                setValue("companyId", v ?? "");
+                // A project only belongs to one company.
+                if (projects.find((p) => p.id === watch("projectId"))?.companyId !== v) setValue("projectId", "");
+              }}
+            >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Select company">
                   {(v: string) => companies.find((c) => c.id === v)?.name ?? "Select company"}
@@ -298,6 +324,27 @@ export function ExpenseFormDialog({
             </Select>
             {errors.companyId && <p className="text-xs text-danger">{errors.companyId.message}</p>}
           </div>
+
+          {companyProjects.length > 0 && (
+            <div className="space-y-1.5">
+              <Label>Project (optional)</Label>
+              <Select value={watch("projectId") || NO_PROJECT} onValueChange={(v) => setValue("projectId", v === NO_PROJECT || !v ? "" : v)}>
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {(v: string) => (v === NO_PROJECT ? "No specific project" : (projects.find((p) => p.id === v)?.name ?? "No specific project"))}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_PROJECT}>No specific project</SelectItem>
+                  {companyProjects.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="title">What was it for?</Label>
