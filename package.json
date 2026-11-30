@@ -9,7 +9,10 @@
     "lint": "eslint",
     "emulators": "firebase emulators:start",
     "seed": "node scripts/seed.mjs",
-    "postinstall": "patch-package"
+    "postinstall": "patch-package",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -18,8 +21,8 @@
     "@googleapis/calendar": "^20.0.1",
     "@googleapis/tasks": "^17.0.1",
     "@hookform/resolvers": "^5.5.7",
+    "@opennextjs/cloudflare": "^1.20.19",
     "@tanstack/react-table": "^8.21.3",
-    "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.1",
     "cloudinary": "^2.10.0",
     "clsx": "^2.1.1",
@@ -28,7 +31,7 @@
     "firebase": "^12.16.0",
     "framer-motion": "^12.42.2",
     "lucide-react": "^1.27.0",
-    "next": "16.2.12",
+    "next": "16.4.6",
     "next-themes": "^0.4.6",
     "react": "19.2.4",
     "react-day-picker": "^10.0.1",
@@ -49,12 +52,16 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.2.12",
+    "eslint-config-next": "16.4.6",
     "firebase-admin": "^14.2.0",
     "patch-package": "^8.0.1",
     "playwright": "^1.62.0",
     "shadcn": "^4.16.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.169.1"
+  },
+  "allowScripts": {
+    "workerd@1.20261127.1": true
   }
 }

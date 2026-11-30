@@ -448,8 +448,8 @@ export async function pullChangesForConnection(uid: string): Promise<void> {
       }
 
       // Applied per page, right away - not collected across every page
-      // and only applied at the end. A killed invocation (Vercel enforces
-      // maxDuration by force-terminating, so there's no cleanup hook to
+      // and only applied at the end. A killed invocation (the runtime
+      // force-terminates on time limits, so there's no cleanup hook to
       // rely on here) used to lose everything it had fetched so far; now
       // whatever page it got through is already durably in Firestore, and
       // a retry that re-fetches an already-applied page mostly no-ops

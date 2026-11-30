@@ -1,0 +1,24 @@
+# Server-only secrets for the Cloudflare Worker. Names only - never commit
+# values. For `npm run preview`, copy to .dev.vars (gitignored). In
+# production set each one with `npx wrangler secret put <NAME>` or in the
+# Cloudflare dashboard (Workers > founderos > Settings > Variables and Secrets).
+
+FIREBASE_ADMIN_PROJECT_ID=
+FIREBASE_ADMIN_CLIENT_EMAIL=
+# Paste with literal \n line breaks; admin.ts converts them back.
+FIREBASE_ADMIN_PRIVATE_KEY=
+
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+
+RESEND_API_KEY=
+RESEND_FROM_EMAIL=
+RESEND_REPLY_TO=
+
+GOOGLE_OAUTH_CLIENT_ID=
+GOOGLE_OAUTH_CLIENT_SECRET=
+GOOGLE_OAUTH_REDIRECT_URI=https://founder.saadmaz.com/api/integrations/google-calendar/callback
+GOOGLE_CALENDAR_WEBHOOK_TOKEN=
+
+# Any long random string; worker.ts sends it to the /api/cron/* routes.
+CRON_SECRET=

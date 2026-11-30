@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -37,12 +37,15 @@ export function MarkReimbursedDialog({
 }) {
   const [date, setDate] = useState(todayValue);
   const [submitting, setSubmitting] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
 
   // Reset to today each time the dialog opens for a fresh expense/batch,
-  // rather than carrying over whatever date was picked last time.
-  useEffect(() => {
+  // rather than carrying over whatever date was picked last time. Done
+  // during render (not in an effect) to avoid a stale-date flash.
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) setDate(todayValue());
-  }, [open]);
+  }
 
   async function handleConfirm() {
     setSubmitting(true);

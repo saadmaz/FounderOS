@@ -23,6 +23,7 @@ import { getAuth, type Auth } from "firebase-admin/auth";
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 
 let app: App | undefined;
+let firestore: Firestore | undefined;
 
 function getAdminApp(): App {
   if (app) return app;
@@ -52,5 +53,11 @@ export function getAdminAuth(): Auth {
 }
 
 export function getAdminFirestore(): Firestore {
-  return getFirestore(getAdminApp());
+  if (firestore) return firestore;
+  firestore = getFirestore(getAdminApp());
+  // Cloudflare Workers can't open the raw HTTP/2 sockets gRPC needs, so talk
+  // to Firestore over REST instead. settings() may only be called once per
+  // instance, hence the cache above.
+  firestore.settings({ preferRest: true });
+  return firestore;
 }
