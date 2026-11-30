@@ -1,21 +1,23 @@
 "use client";
 
-import { addDoc, collection, doc, orderBy, updateDoc, where, deleteDoc } from "firebase/firestore";
+import { addDoc, collection, doc, orderBy, updateDoc, deleteDoc } from "firebase/firestore";
 import { deleteCloudinaryAsset } from "@/lib/cloudinary";
 import { db } from "@/lib/firebase/client";
 import type { Investment, InvestmentStatus } from "@/lib/types";
 import { now, omitUndefined } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/investments`;
 
 export function useInvestments(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("date", "desc")]
-    : [orderBy("date", "desc")];
-  return useCollection<Investment>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("date", "desc")];
+  return useCollection<Investment>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
 }
 

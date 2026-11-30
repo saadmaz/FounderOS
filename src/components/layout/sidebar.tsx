@@ -7,7 +7,9 @@ import { Logo } from "@/components/shared/logo";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useUIStore } from "@/lib/store/ui-store";
 import { cn } from "@/lib/utils";
-import { NAV_SECTIONS, SETTINGS_ITEM, type NavItem } from "./nav-config";
+import { useWorkspace } from "@/lib/workspace/workspace-provider";
+import { navSectionsFor, SETTINGS_ITEM, type NavItem } from "./nav-config";
+import { WorkspaceSwitcher } from "./workspace-switcher";
 
 function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
   const pathname = usePathname();
@@ -49,6 +51,7 @@ function NavLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
 
 export function Sidebar() {
   const { sidebarCollapsed, toggleSidebar } = useUIStore();
+  const { companyScope } = useWorkspace();
 
   return (
     <aside
@@ -61,9 +64,10 @@ export function Sidebar() {
         <Logo className="size-7 shrink-0" />
         {!sidebarCollapsed && <span className="text-sm font-semibold tracking-tight">FounderOS</span>}
       </div>
+      {!sidebarCollapsed && <WorkspaceSwitcher className="mx-3 mb-2 w-auto" />}
 
       <nav className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-3 py-2 scrollbar-thin">
-        {NAV_SECTIONS.map((section) => (
+        {navSectionsFor(companyScope !== null).map((section) => (
           <div key={section.title} className="space-y-1">
             {!sidebarCollapsed && (
               <p className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground-2">

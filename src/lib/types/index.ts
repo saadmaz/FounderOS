@@ -4,7 +4,7 @@
  * against these - the UI never sees a raw Firestore document.
  */
 
-export type Role = "owner" | "admin" | "manager" | "employee" | "accountant" | "viewer";
+export type Role = "owner" | "admin" | "manager" | "employee" | "accountant" | "viewer" | "cofounder";
 
 // "owner" deliberately excluded - bootstrap-only, no owner transfer/assignment
 // through the invite or member-management UI.
@@ -15,6 +15,18 @@ export const ROLES: { value: Exclude<Role, "owner">; label: string }[] = [
   { value: "accountant", label: "Accountant" },
   { value: "viewer", label: "Viewer" },
 ];
+
+/** Company-scoped role: full access to the companies in the member's
+ * `companyIds`, and nothing else in the workspace. Granted only through a
+ * company's People panel, never the workspace-wide invite role picker
+ * (which is why it isn't in ROLES above). */
+export const COFOUNDER_ROLE_LABEL = "Co-founder";
+
+export function roleLabel(role: Role): string {
+  if (role === "cofounder") return COFOUNDER_ROLE_LABEL;
+  if (role === "owner") return "Owner";
+  return ROLES.find((r) => r.value === role)?.label ?? role;
+}
 
 export interface Workspace {
   id: string;
@@ -31,6 +43,8 @@ export interface WorkspaceMember {
   displayName: string;
   photoURL?: string;
   role: Role;
+  /** Set only for role "cofounder": the companies this member can access. */
+  companyIds?: string[];
   createdAt: number;
 }
 
@@ -44,6 +58,9 @@ export interface Invite {
   role: Exclude<Role, "owner">;
   invitedBy: string; // uid
   invitedByName: string;
+  /** Set for co-founder invites: the company the invitee is being added to. */
+  companyId?: string;
+  companyName?: string;
   status: InviteStatus;
   createdAt: number;
   expiresAt: number;

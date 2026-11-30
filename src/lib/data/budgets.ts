@@ -1,20 +1,22 @@
 "use client";
 
-import { addDoc, collection, doc, orderBy, updateDoc, where, deleteDoc } from "firebase/firestore";
+import { addDoc, collection, doc, orderBy, updateDoc, deleteDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import type { Budget, Expense } from "@/lib/types";
 import { now, omitUndefined } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/budgets`;
 
 export function useBudgets(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("periodStart", "desc")]
-    : [orderBy("periodStart", "desc")];
-  return useCollection<Budget>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("periodStart", "desc")];
+  return useCollection<Budget>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
 }
 

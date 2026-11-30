@@ -23,7 +23,7 @@ export function useInvites(workspaceId: string | null) {
 
 export async function createInvite(
   workspace: Pick<Workspace, "id" | "name">,
-  input: { email: string; role: Exclude<Role, "owner"> },
+  input: { email: string; role: Exclude<Role, "owner">; company?: { id: string; name: string } },
   invitedBy: { uid: string; displayName: string }
 ) {
   const ts = now();
@@ -32,6 +32,7 @@ export async function createInvite(
     workspaceName: workspace.name,
     email: input.email.trim().toLowerCase(),
     role: input.role,
+    ...(input.company ? { companyId: input.company.id, companyName: input.company.name } : {}),
     invitedBy: invitedBy.uid,
     invitedByName: invitedBy.displayName,
     status: "pending",

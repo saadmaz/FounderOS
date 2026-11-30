@@ -9,12 +9,15 @@ import type { Role, Workspace } from "@/lib/types";
 interface WorkspaceContextValue {
   workspace: Workspace | null;
   role: Role | null;
+  /** Companies a co-founder is limited to; null for full workspace members. */
+  companyScope: string[] | null;
   loading: boolean;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue>({
   workspace: null,
   role: null,
+  companyScope: null,
   loading: true,
 });
 
@@ -22,6 +25,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [role, setRole] = useState<Role | null>(null);
+  const [companyScope, setCompanyScope] = useState<string[] | null>(null);
   const [loading, setLoading] = useState(true);
   const bootstrapLocked = useUIStore((s) => s.workspaceBootstrapLocked);
 
@@ -47,11 +51,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         setWorkspace(ws);
         setRole(member?.role ?? null);
+        setCompanyScope(member?.role === "cofounder" ? (member.companyIds ?? []) : null);
       } catch (err) {
         console.error("Failed to load workspace", err);
         if (!cancelled) {
           setWorkspace(null);
           setRole(null);
+          setCompanyScope(null);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -64,7 +70,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   // No signed-in user: nothing to load, and any previously loaded
   // workspace from a prior session no longer applies.
-  const value = !authLoading && !user ? { workspace: null, role: null, loading: false } : { workspace, role, loading: authLoading || loading };
+  const value =
+    !authLoading && !user
+      ? { workspace: null, role: null, companyScope: null, loading: false }
+      : { workspace, role, companyScope, loading: authLoading || loading };
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

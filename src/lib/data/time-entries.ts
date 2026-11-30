@@ -4,17 +4,23 @@ import { addDoc, collection, deleteDoc, doc, orderBy, updateDoc, where } from "f
 import { db } from "@/lib/firebase/client";
 import type { TimeEntry } from "@/lib/types";
 import { omitUndefined, now } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/timeEntries`;
 
 export function useTimeEntries(workspaceId: string | null, memberId?: string) {
-  const constraints = memberId
-    ? [where("memberId", "==", memberId), orderBy("startedAt", "desc")]
-    : [orderBy("startedAt", "desc")];
-  return useCollection<TimeEntry>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope);
+  const constraints = [
+    ...(memberId ? [where("memberId", "==", memberId)] : []),
+    ...(filter ?? []),
+    orderBy("startedAt", "desc"),
+  ];
+  return useCollection<TimeEntry>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     memberId,
+    scopeKey(scope),
   ]);
 }
 

@@ -1,20 +1,22 @@
 "use client";
 
-import { addDoc, collection, deleteDoc, doc, orderBy, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, orderBy } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
 import type { TimeOffEntry } from "@/lib/types";
 import { now, omitUndefined } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/timeOff`;
 
 export function useTimeOff(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("date", "desc")]
-    : [orderBy("date", "desc")];
-  return useCollection<TimeOffEntry>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("date", "desc")];
+  return useCollection<TimeOffEntry>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
 }
 

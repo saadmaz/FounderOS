@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   doc,
   getDoc,
+  onSnapshot,
+  type QueryDocumentSnapshot,
   orderBy,
   setDoc,
   updateDoc,
@@ -10,17 +13,66 @@ import {
 import { trackEvent } from "@/lib/analytics";
 import { db } from "@/lib/firebase/client";
 import type { Company } from "@/lib/types";
-import { now } from "./firestore-helpers";
+import { scopeKey, useCompanyScope } from "./company-scope";
+import { fromFirestore, now } from "./firestore-helpers";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/companies`;
 
 export function useCompanies(workspaceId: string | null) {
-  return useCollection<Company>(
-    workspaceId ? path(workspaceId) : null,
+  const scope = useCompanyScope();
+  const all = useCollection<Company>(
+    workspaceId && !scope ? path(workspaceId) : null,
     [orderBy("name", "asc")],
     [workspaceId]
   );
+  const scoped = useScopedCompanies(workspaceId, scope);
+  return scope ? scoped : all;
+}
+
+/** Co-founders can only read their own companies, so instead of a
+ * collection query (which their rules would reject) this subscribes to
+ * each company doc directly. */
+function useScopedCompanies(workspaceId: string | null, scope: string[] | null) {
+  const [data, setData] = useState<Company[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+  const key = scopeKey(scope);
+
+  useEffect(() => {
+    if (!workspaceId || !scope) return;
+    const byId = new Map<string, Company>();
+    let pending = scope.length;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(pending > 0);
+    if (pending === 0) setData([]);
+    const publish = () =>
+      setData([...byId.values()].sort((a, b) => a.name.localeCompare(b.name)));
+    const unsubs = scope.map((id) => {
+      let first = true;
+      const done = () => {
+        if (first && --pending === 0) setLoading(false);
+        first = false;
+      };
+      return onSnapshot(
+        doc(db, path(workspaceId), id),
+        (snap) => {
+          if (snap.exists()) byId.set(id, fromFirestore<Company>(snap as QueryDocumentSnapshot));
+          else byId.delete(id);
+          publish();
+          done();
+        },
+        (err) => {
+          setError(err as Error);
+          done();
+        }
+      );
+    });
+    return () => unsubs.forEach((u) => u());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId, key]);
+
+  return { data, loading, error };
 }
 
 function slugify(name: string): string {

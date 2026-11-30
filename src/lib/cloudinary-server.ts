@@ -42,11 +42,15 @@ export async function destroyCloudinaryAsset(publicId: string, resourceType: str
 
 /** Mirrors firestore.rules: documents -> canContribute, receipts and
  * investment documents -> canManageFinance, company logos -> canManage. */
+/** Co-founders (company-scoped) get all of these too: they upload documents,
+ * receipts and logos for their own companies. Asset folders aren't
+ * per-company, so this check is by role; the Firestore record the asset is
+ * attached to is what's company-scoped. */
 const FOLDER_ROLES: Record<string, readonly Role[]> = {
-  documents: CONTRIBUTOR_ROLES,
-  receipts: FINANCE_ROLES,
-  "investment-documents": FINANCE_ROLES,
-  logos: MANAGER_ROLES,
+  documents: [...CONTRIBUTOR_ROLES, "cofounder"],
+  receipts: [...FINANCE_ROLES, "cofounder"],
+  "investment-documents": [...FINANCE_ROLES, "cofounder"],
+  logos: [...MANAGER_ROLES, "cofounder"],
 };
 
 /** Parses `founderos/{workspaceId}/{kind}` (a folder) or

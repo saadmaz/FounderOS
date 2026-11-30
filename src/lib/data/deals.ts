@@ -5,18 +5,20 @@ import { useMemo } from "react";
 import { db } from "@/lib/firebase/client";
 import { normalizeDealStage, type Deal, type DealActivity, type DealActivityType, type DealStage } from "@/lib/types";
 import { now, omitUndefined, withFieldDeletes } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/deals`;
 const activityPath = (workspaceId: string) => `workspaces/${workspaceId}/dealActivity`;
 
 export function useDeals(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("createdAt", "desc")]
-    : [orderBy("createdAt", "desc")];
-  const result = useCollection<Deal>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("createdAt", "desc")];
+  const result = useCollection<Deal>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
   // Normalize on the way out so deals written under the old 6-stage
   // pipeline still land in a real column instead of falling through every
@@ -28,10 +30,12 @@ export function useDeals(workspaceId: string | null, companyId?: string) {
  * + a client-side filter - a deal stays visible on its contact even if
  * that contact's company field is later changed. */
 export function useDealsByContact(workspaceId: string | null, contactId: string | null) {
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope);
   const result = useCollection<Deal>(
-    workspaceId && contactId ? path(workspaceId) : null,
-    [where("contactId", "==", contactId), orderBy("createdAt", "desc")],
-    [workspaceId, contactId]
+    workspaceId && contactId && filter ? path(workspaceId) : null,
+    [where("contactId", "==", contactId), ...(filter ?? []), orderBy("createdAt", "desc")],
+    [workspaceId, contactId, scopeKey(scope)]
   );
   return { ...result, data: result.data.map((d) => ({ ...d, stage: normalizeDealStage(d.stage) })) };
 }
@@ -102,8 +106,11 @@ export function useDealActivity(workspaceId: string | null, dealId: string | nul
  * show "what/when" on each kanban card (a stage move, a logged call, ...)
  * instead of leaving it blank when there's no next step set. */
 export function useLatestDealActivityByDeal(workspaceId: string | null) {
+  // Unfiltered feed with no companyId to scope by - co-founders skip it
+  // (per-deal activity still loads via useDealActivity).
+  const scope = useCompanyScope();
   const result = useCollection<DealActivity>(
-    workspaceId ? activityPath(workspaceId) : null,
+    workspaceId && !scope ? activityPath(workspaceId) : null,
     [orderBy("createdAt", "desc")],
     [workspaceId]
   );

@@ -4,15 +4,18 @@ import { addDoc, collection, doc, orderBy, updateDoc, deleteDoc } from "firebase
 import { db } from "@/lib/firebase/client";
 import type { Vendor } from "@/lib/types";
 import { now, omitUndefined } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/vendors`;
 
 export function useVendors(workspaceId: string | null) {
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope);
   return useCollection<Vendor>(
-    workspaceId ? path(workspaceId) : null,
-    [orderBy("name", "asc")],
-    [workspaceId]
+    workspaceId && filter ? path(workspaceId) : null,
+    [...(filter ?? []), orderBy("name", "asc")],
+    [workspaceId, scopeKey(scope)]
   );
 }
 

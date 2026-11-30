@@ -15,7 +15,7 @@ export const MANAGER_ROLES: readonly Role[] = ["owner", "admin", "manager"];
 export const FINANCE_ROLES: readonly Role[] = ["owner", "admin", "accountant"];
 
 /** Roles an invite may grant - never "owner" (no owner transfer). */
-export const INVITABLE_ROLES: readonly Role[] = ["admin", "manager", "employee", "accountant", "viewer"];
+export const INVITABLE_ROLES: readonly Role[] = ["admin", "manager", "employee", "accountant", "viewer", "cofounder"];
 
 /** Verifies the request's `Authorization: Bearer <idToken>` header. Returns
  * null for a missing or invalid token rather than throwing, so callers can

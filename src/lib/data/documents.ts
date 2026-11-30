@@ -6,6 +6,7 @@ import { deleteCloudinaryAsset, uploadDocumentToCloudinary } from "@/lib/cloudin
 import { db } from "@/lib/firebase/client";
 import type { DocumentFile } from "@/lib/types";
 import { now } from "./firestore-helpers";
+import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
 const path = (workspaceId: string) => `workspaces/${workspaceId}/documents`;
@@ -20,12 +21,13 @@ function sortByDate(docs: DocumentFile[]): DocumentFile[] {
 }
 
 export function useDocuments(workspaceId: string | null, companyId?: string) {
-  const constraints = companyId
-    ? [where("companyId", "==", companyId), orderBy("createdAt", "desc")]
-    : [orderBy("createdAt", "desc")];
-  const result = useCollection<DocumentFile>(workspaceId ? path(workspaceId) : null, constraints, [
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope, companyId);
+  const constraints = [...(filter ?? []), orderBy("createdAt", "desc")];
+  const result = useCollection<DocumentFile>(workspaceId && filter ? path(workspaceId) : null, constraints, [
     workspaceId,
     companyId,
+    scopeKey(scope),
   ]);
   return { ...result, data: sortByDate(result.data) };
 }
@@ -34,10 +36,12 @@ export function useDocuments(workspaceId: string | null, companyId?: string) {
  * + a client-side filter - a document stays attached to its contact even if
  * that contact's company field is later changed. */
 export function useDocumentsByContact(workspaceId: string | null, contactId: string | null) {
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope);
   const result = useCollection<DocumentFile>(
-    workspaceId && contactId ? path(workspaceId) : null,
-    [where("contactId", "==", contactId), orderBy("createdAt", "desc")],
-    [workspaceId, contactId]
+    workspaceId && contactId && filter ? path(workspaceId) : null,
+    [where("contactId", "==", contactId), ...(filter ?? []), orderBy("createdAt", "desc")],
+    [workspaceId, contactId, scopeKey(scope)]
   );
   return { ...result, data: sortByDate(result.data) };
 }
@@ -47,10 +51,12 @@ export function useDocumentsByContact(workspaceId: string | null, contactId: str
  * attached to that deal regardless of which company/contact it's also
  * tagged with. */
 export function useDocumentsByDeal(workspaceId: string | null, dealId: string | null) {
+  const scope = useCompanyScope();
+  const filter = companyConstraints(scope);
   const result = useCollection<DocumentFile>(
-    workspaceId && dealId ? path(workspaceId) : null,
-    [where("dealId", "==", dealId), orderBy("createdAt", "desc")],
-    [workspaceId, dealId]
+    workspaceId && dealId && filter ? path(workspaceId) : null,
+    [where("dealId", "==", dealId), ...(filter ?? []), orderBy("createdAt", "desc")],
+    [workspaceId, dealId, scopeKey(scope)]
   );
   return { ...result, data: sortByDate(result.data) };
 }

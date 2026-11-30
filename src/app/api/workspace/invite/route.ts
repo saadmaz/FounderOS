@@ -4,12 +4,13 @@ import { getAdminFirestore } from "@/lib/firebase/admin";
 import { getAppUrl } from "@/lib/email/app-url";
 import { inviteEmail } from "@/lib/email/messages";
 import { sendEmail } from "@/lib/email/send";
-import { ROLES } from "@/lib/types";
+import { roleLabel as labelFor, type Role } from "@/lib/types";
 
 export const runtime = "nodejs";
 
-function roleLabel(role: string): string {
-  return ROLES.find((r) => r.value === role)?.label ?? role;
+function roleLabel(role: string, companyName?: string): string {
+  const label = labelFor(role as Role);
+  return role === "cofounder" && companyName ? `${label} of ${companyName}` : label;
 }
 
 /**
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       role: string;
       invitedBy: string;
       invitedByName: string;
+      companyName?: string;
       status: string;
     };
     if (invite.invitedBy !== decoded.uid) {
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
     const link = `${getAppUrl()}/invite/${inviteId}`;
     await sendEmail(
       invite.email,
-      inviteEmail(invite.workspaceName, invite.invitedByName, roleLabel(invite.role), link)
+      inviteEmail(invite.workspaceName, invite.invitedByName, roleLabel(invite.role, invite.companyName), link)
     );
     return NextResponse.json({ ok: true });
   } catch (err) {

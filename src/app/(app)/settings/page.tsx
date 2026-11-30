@@ -43,6 +43,7 @@ const ROLE_STYLES: Record<string, string> = {
   employee: "bg-muted text-muted-foreground",
   accountant: "bg-warning/10 text-warning",
   viewer: "bg-muted text-muted-foreground-2",
+  cofounder: "bg-success/10 text-success",
 };
 
 export default function SettingsPage() {

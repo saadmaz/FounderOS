@@ -25,3 +25,11 @@ export async function updateMemberRole(workspaceId: string, memberId: string, ro
 export async function removeMember(workspaceId: string, memberId: string) {
   return deleteDoc(doc(db, path(workspaceId), memberId));
 }
+
+/** Takes one company away from a co-founder; removes them from the
+ * workspace entirely once they have no companies left. */
+export async function removeCompanyAccess(workspaceId: string, member: WorkspaceMember, companyId: string) {
+  const remaining = (member.companyIds ?? []).filter((id) => id !== companyId);
+  if (remaining.length === 0) return removeMember(workspaceId, member.id);
+  return updateDoc(doc(db, path(workspaceId), member.id), { companyIds: remaining });
+}
