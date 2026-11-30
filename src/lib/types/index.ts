@@ -346,6 +346,9 @@ export interface Expense {
    * list of expenses is read by. Required: unlike `description` (extra
    * detail), an expense with no name at all isn't useful in a list. */
   title: string;
+  /** Optional project (of the same company) this expense was for - enforced
+   * by expenseProjectValid in firestore.rules. */
+  projectId?: string;
   /** Free-text vendor/payee name - typed directly on the expense rather
    * than linked to a Vendor record, so logging an expense never depends on
    * a vendor having been created first. Separate from the Vendor entity
