@@ -1,17 +1,12 @@
 import "server-only";
-import { Resend } from "resend";
 import type { EmailMessage } from "./messages";
 
-let client: Resend | undefined;
-
-function getResend(): Resend {
-  if (client) return client;
+function resendApiKey(): string {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     throw new Error("Resend isn't configured - set RESEND_API_KEY (from resend.com > API Keys).");
   }
-  client = new Resend(apiKey);
-  return client;
+  return apiKey;
 }
 
 /**
@@ -33,13 +28,17 @@ function getResend(): Resend {
  * "Delivery incomplete" notice for a message they never wrote.
  */
 export async function sendEmail(to: string, message: EmailMessage) {
-  const resend = getResend();
+  const apiKey = resendApiKey();
   const from = process.env.RESEND_FROM_EMAIL || "FounderOS <noreply@work.saadmaz.com>";
   const replyTo = process.env.RESEND_REPLY_TO || undefined;
-  const { error } = await resend.emails.send({
+  // Resend's REST API directly - the SDK isn't needed for one call.
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+    body: JSON.stringify({
     from,
     to,
-    ...(replyTo ? { replyTo } : {}),
+    ...(replyTo ? { reply_to: replyTo } : {}),
     subject: message.subject,
     html: message.html,
     text: message.text,
@@ -48,8 +47,10 @@ export async function sendEmail(to: string, message: EmailMessage) {
       "X-Auto-Response-Suppress": "All",
       Precedence: "bulk",
     },
+    }),
   });
-  if (error) {
-    throw new Error(`Failed to send email via Resend: ${error.message}`);
+  if (!res.ok) {
+    const error = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(`Failed to send email via Resend: ${error.message ?? res.status}`);
   }
 }

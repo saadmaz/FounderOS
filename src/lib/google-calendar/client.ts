@@ -4,13 +4,12 @@
  * src/lib/firebase/admin.ts for why (same reasoning, same rule).
  */
 import "server-only";
-// The scoped @googleapis/calendar and @googleapis/tasks packages (one API
-// each) instead of the full `googleapis` monorepo package - the latter
-// ships generated types for ~200 unrelated Google APIs, which is heavy
-// enough to OOM a TypeScript build over what's really two small
-// integrations (Calendar events, Google Tasks).
-import { auth, calendar, type calendar_v3 } from "@googleapis/calendar";
-import { tasks, type tasks_v1 } from "@googleapis/tasks";
+// Plain fetch against the Calendar/Tasks REST APIs - the googleapis SDKs
+// (gaxios, google-auth-library) are too large for Cloudflare Workers' free
+// plan. Their packages stay as devDependencies for the type definitions
+// only; type imports are erased from the bundle.
+import type { calendar_v3 } from "@googleapis/calendar";
+import type { tasks_v1 } from "@googleapis/tasks";
 import { getAdminFirestore } from "@/lib/firebase/admin";
 import type { GoogleCalendarConnection } from "@/lib/types";
 
@@ -35,50 +34,173 @@ export function isGoogleCalendarConfigured(): boolean {
   );
 }
 
-export function createOAuthClient() {
-  return new auth.OAuth2(
-    envOrThrow("GOOGLE_OAUTH_CLIENT_ID"),
-    envOrThrow("GOOGLE_OAUTH_CLIENT_SECRET"),
-    envOrThrow("GOOGLE_OAUTH_REDIRECT_URI")
-  );
+export function oauthConfig() {
+  return {
+    clientId: envOrThrow("GOOGLE_OAUTH_CLIENT_ID"),
+    clientSecret: envOrThrow("GOOGLE_OAUTH_CLIENT_SECRET"),
+    redirectUri: envOrThrow("GOOGLE_OAUTH_REDIRECT_URI"),
+  };
 }
 
+export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+
+/** Shaped like googleapis' GaxiosError for the fields callers read:
+ * `code` is the HTTP status, `errors` is Google's error detail list. */
+export class GoogleApiError extends Error {
+  constructor(message: string, readonly code: number, readonly errors?: Array<{ reason?: string }>) {
+    super(message);
+  }
+}
+
+type Params = Record<string, unknown> & { requestBody?: unknown };
+type ApiResponse<T> = Promise<{ data: T }>;
+
 /**
- * Builds an authenticated OAuth2 client for a connection. googleapis
- * refreshes the access token automatically ~5 minutes before it expires;
- * the `tokens` listener persists whatever it refreshes back to Firestore so
- * the next call doesn't have to refresh again. Shared by calendarClientFor
- * and tasksClientFor below so a refresh from either API's calls only
- * registers (and persists through) one listener, not two.
+ * Access-token holder for one connection: refreshes ~5 minutes before
+ * expiry (or after a 401) and persists the refreshed token to Firestore so
+ * the next request doesn't refresh again. Shared by the Calendar and Tasks
+ * clients so a refresh from either is reused by both.
  */
-function authorizedClientFor(connection: GoogleCalendarConnection) {
-  const oauth2 = createOAuthClient();
-  oauth2.setCredentials({
-    access_token: connection.accessToken,
-    refresh_token: connection.refreshToken,
-    expiry_date: connection.expiryDate,
-    scope: connection.scope,
-  });
-  oauth2.on("tokens", (tokens) => {
-    const patch: Record<string, unknown> = {};
-    if (tokens.access_token) patch.accessToken = tokens.access_token;
-    if (tokens.refresh_token) patch.refreshToken = tokens.refresh_token;
-    if (tokens.expiry_date) patch.expiryDate = tokens.expiry_date;
-    if (Object.keys(patch).length === 0) return;
-    getAdminFirestore()
+function tokenSourceFor(connection: GoogleCalendarConnection) {
+  let accessToken = connection.accessToken;
+  let expiryDate = connection.expiryDate ?? 0;
+  let refreshing: Promise<string> | undefined;
+
+  async function refresh(): Promise<string> {
+    const { clientId, clientSecret } = oauthConfig();
+    const res = await fetch(GOOGLE_TOKEN_URL, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: connection.refreshToken,
+        client_id: clientId,
+        client_secret: clientSecret,
+      }),
+    });
+    const body = (await res.json().catch(() => ({}))) as {
+      access_token?: string;
+      expires_in?: number;
+      refresh_token?: string;
+      error?: string;
+      error_description?: string;
+    };
+    if (!res.ok || !body.access_token) {
+      throw new GoogleApiError(`Google token refresh failed: ${body.error_description ?? body.error ?? res.status}`, res.status);
+    }
+    accessToken = body.access_token;
+    expiryDate = Date.now() + (body.expires_in ?? 3600) * 1000;
+    const patch: Record<string, unknown> = { accessToken, expiryDate };
+    if (body.refresh_token) patch.refreshToken = body.refresh_token;
+    await getAdminFirestore()
       .doc(`googleCalendarConnections/${connection.uid}`)
       .update(patch)
       .catch((err) => console.error("Failed to persist refreshed Google tokens:", err));
-  });
-  return oauth2;
+    return accessToken;
+  }
+
+  return {
+    async get(force = false): Promise<string> {
+      if (!force && accessToken && expiryDate - 5 * 60_000 > Date.now()) return accessToken;
+      refreshing ??= refresh().finally(() => {
+        refreshing = undefined;
+      });
+      return refreshing;
+    },
+  };
 }
 
-export function calendarClientFor(connection: GoogleCalendarConnection): calendar_v3.Calendar {
-  return calendar({ version: "v3", auth: authorizedClientFor(connection) });
+type TokenSource = ReturnType<typeof tokenSourceFor>;
+
+/** Fills `{name}` placeholders in `path` from params; whatever's left (other
+ * than requestBody) becomes the query string, arrays as repeated keys. */
+async function callGoogle<T>(tokens: TokenSource, method: string, path: string, params: Params = {}): ApiResponse<T> {
+  const { requestBody, ...rest } = params;
+  const url = new URL(
+    path.replace(/\{(\w+)\}/g, (_, name: string) => {
+      const value = rest[name];
+      delete rest[name];
+      return encodeURIComponent(String(value));
+    })
+  );
+  for (const [key, value] of Object.entries(rest)) {
+    if (value === undefined || value === null) continue;
+    for (const v of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(v));
+  }
+
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method,
+      headers: {
+        authorization: `Bearer ${await tokens.get(attempt > 0)}`,
+        ...(requestBody !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      body: requestBody !== undefined ? JSON.stringify(requestBody) : undefined,
+    });
+    if (res.status === 401 && attempt === 0) continue;
+    const text = await res.text();
+    const json = text ? JSON.parse(text) : {};
+    if (!res.ok) {
+      const error = (json as { error?: { message?: string; errors?: Array<{ reason?: string }> } }).error;
+      throw new GoogleApiError(error?.message ?? `Google API ${res.status}`, res.status, error?.errors);
+    }
+    return { data: json as T };
+  }
 }
 
-export function tasksClientFor(connection: GoogleCalendarConnection): tasks_v1.Tasks {
-  return tasks({ version: "v1", auth: authorizedClientFor(connection) });
+const CAL = "https://www.googleapis.com/calendar/v3";
+const TASKS = "https://tasks.googleapis.com/tasks/v1";
+
+function calendarApi(tokens: TokenSource) {
+  return {
+    events: {
+      list: (p: Params) => callGoogle<calendar_v3.Schema$Events>(tokens, "GET", `${CAL}/calendars/{calendarId}/events`, p),
+      insert: (p: Params) => callGoogle<calendar_v3.Schema$Event>(tokens, "POST", `${CAL}/calendars/{calendarId}/events`, p),
+      patch: (p: Params) =>
+        callGoogle<calendar_v3.Schema$Event>(tokens, "PATCH", `${CAL}/calendars/{calendarId}/events/{eventId}`, p),
+      delete: (p: Params) => callGoogle<void>(tokens, "DELETE", `${CAL}/calendars/{calendarId}/events/{eventId}`, p),
+      watch: (p: Params) =>
+        callGoogle<calendar_v3.Schema$Channel>(tokens, "POST", `${CAL}/calendars/{calendarId}/events/watch`, p),
+    },
+    channels: {
+      stop: (p: Params) => callGoogle<void>(tokens, "POST", `${CAL}/channels/stop`, p),
+    },
+  };
+}
+
+function tasksApi(tokens: TokenSource) {
+  return {
+    tasklists: {
+      get: (p: Params) => callGoogle<tasks_v1.Schema$TaskList>(tokens, "GET", `${TASKS}/users/@me/lists/{tasklist}`, p),
+      insert: (p: Params) => callGoogle<tasks_v1.Schema$TaskList>(tokens, "POST", `${TASKS}/users/@me/lists`, p),
+    },
+    tasks: {
+      list: (p: Params) => callGoogle<tasks_v1.Schema$Tasks>(tokens, "GET", `${TASKS}/lists/{tasklist}/tasks`, p),
+      insert: (p: Params) => callGoogle<tasks_v1.Schema$Task>(tokens, "POST", `${TASKS}/lists/{tasklist}/tasks`, p),
+      patch: (p: Params) => callGoogle<tasks_v1.Schema$Task>(tokens, "PATCH", `${TASKS}/lists/{tasklist}/tasks/{task}`, p),
+      delete: (p: Params) => callGoogle<void>(tokens, "DELETE", `${TASKS}/lists/{tasklist}/tasks/{task}`, p),
+    },
+  };
+}
+
+export type CalendarClient = ReturnType<typeof calendarApi>;
+export type TasksClient = ReturnType<typeof tasksApi>;
+
+// One token source per connection object, so a Calendar call and a Tasks
+// call in the same run share one refresh.
+const tokenSources = new WeakMap<GoogleCalendarConnection, TokenSource>();
+function tokensFor(connection: GoogleCalendarConnection): TokenSource {
+  let source = tokenSources.get(connection);
+  if (!source) tokenSources.set(connection, (source = tokenSourceFor(connection)));
+  return source;
+}
+
+export function calendarClientFor(connection: GoogleCalendarConnection): CalendarClient {
+  return calendarApi(tokensFor(connection));
+}
+
+export function tasksClientFor(connection: GoogleCalendarConnection): TasksClient {
+  return tasksApi(tokensFor(connection));
 }
 
 /** True for Google API responses that mean "you're going too fast," not
