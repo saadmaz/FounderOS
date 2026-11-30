@@ -27,7 +27,7 @@ export const storage = getStorage(app);
 
 // Analytics only works in the browser and only on environments it supports
 // (no IndexedDB, some webviews, etc. fail the check) - never call getAnalytics
-// during SSR/build, that's what broke the Vercel build for auth/firestore
+// during SSR/build, that's what broke the production build for auth/firestore
 // before env vars were configured.
 //
 // analyticsReady is a promise (not a plain nullable value) on purpose: code

@@ -8,10 +8,9 @@ export const runtime = "nodejs";
 // connected members), and simpler than juggling concurrency limits against
 // Google's per-user rate limits. If this ever needs to scale up, batch
 // connections and run them with limited concurrency instead of all at once.
-// 60s (not higher) deliberately - Vercel rejects a deploy outright if
-// maxDuration exceeds what the account's plan allows, the same way it just
-// did for an out-of-range cron schedule (see vercel.json) - Hobby's ceiling
-// is the one all plans can build under.
+// Triggered daily by worker.ts's scheduled() handler (see wrangler.jsonc).
+// maxDuration is kept as a soft budget - SYNC_LOCK_MS in
+// google-calendar/client.ts is sized against it.
 export const maxDuration = 60;
 
 function isAuthorized(request: Request): boolean {

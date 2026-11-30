@@ -7,9 +7,8 @@ export const runtime = "nodejs";
 
 const RENEW_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** Vercel sends this as a Bearer header automatically for cron-triggered
- * requests when the project has a CRON_SECRET env var set - see
- * vercel.json. Rejects everything else, including a guessed URL hit
+/** worker.ts's scheduled() handler sends this as a Bearer header for
+ * cron-triggered requests (schedules in wrangler.jsonc). Rejects everything else, including a guessed URL hit
  * directly. */
 function isAuthorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET;

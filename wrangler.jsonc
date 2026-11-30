@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "founderos",
+  // Wraps the OpenNext worker to add the cron (scheduled) handler.
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "founderos"
+    }
+  ],
+  "routes": [
+    { "pattern": "founder.saadmaz.com", "custom_domain": true }
+  ],
+  // UTC. Each schedule maps to a route in worker.ts.
+  "triggers": {
+    "crons": ["0 3 * * *", "0 15 * * *"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}

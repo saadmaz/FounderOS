@@ -142,8 +142,8 @@ export async function markConnectionHealthy(uid: string): Promise<void> {
 }
 
 // Deliberately close to (not much longer than) the 60s maxDuration every
-// caller of runFullSync runs under - if Vercel kills an invocation for
-// running past that cap, the lock's own `finally` never gets to run, so
+// caller of runFullSync runs under - if the platform kills an invocation
+// for running too long, the lock's own `finally` never gets to run, so
 // this TTL is what actually un-sticks it, not that cleanup code. 5 minutes
 // here would mean a single killed run blocks every subsequent "Sync now"
 // click (and the daily cron) for 5 minutes for no reason.
