@@ -5,8 +5,6 @@ import { getAppUrl } from "@/lib/email/app-url";
 import { verifyEmailEmail } from "@/lib/email/messages";
 import { sendEmail } from "@/lib/email/send";
 
-// See the same declaration in ../reset-password/route.ts - firebase-admin
-// requires the Node.js runtime, not Edge.
 export const runtime = "nodejs";
 
 /**

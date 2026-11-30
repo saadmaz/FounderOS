@@ -38,6 +38,7 @@ import {
   markConnectionHealthy,
   tasksClientFor,
   withGoogleRetry,
+  type TasksClient,
 } from "./client";
 import { hashOf, mapWithConcurrency, omitUndefined } from "./sync";
 
@@ -54,7 +55,7 @@ async function taskDocRef(workspaceId: string, taskId: string) {
 /** Finds (or creates) the dedicated "FounderOS" Google Tasks list in this
  * connected account. */
 async function ensureFounderosTaskList(
-  tasksApi: tasks_v1.Tasks,
+  tasksApi: TasksClient,
   connection: GoogleCalendarConnection
 ): Promise<string> {
   if (connection.taskListId) {

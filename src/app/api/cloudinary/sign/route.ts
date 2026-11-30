@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { getMemberRole, verifyRequestUser } from "@/lib/auth/server";
-import { cloudinary, parseAssetPath } from "@/lib/cloudinary-server";
+import { parseAssetPath, signCloudinaryParams } from "@/lib/cloudinary-server";
 
-// firebase-admin needs Node's crypto/fs/net at import time - see
-// reset-password/route.ts for the full explanation.
 export const runtime = "nodejs";
 
 /**
@@ -46,7 +44,7 @@ export async function POST(request: Request) {
   }
 
   const timestamp = Math.round(Date.now() / 1000);
-  const signature = cloudinary.utils.api_sign_request(
+  const signature = signCloudinaryParams(
     { folder, timestamp, upload_preset: uploadPreset },
     apiSecret
   );

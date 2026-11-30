@@ -7,8 +7,7 @@
  * (canContribute, canManage, canManageFinance) and must stay in sync.
  */
 import "server-only";
-import type { DecodedIdToken } from "firebase-admin/auth";
-import { getAdminAuth, getAdminFirestore } from "@/lib/firebase/admin";
+import { getAdminAuth, getAdminFirestore, type DecodedIdToken } from "@/lib/firebase/admin";
 import type { Role } from "@/lib/types";
 
 export const CONTRIBUTOR_ROLES: readonly Role[] = ["owner", "admin", "manager", "employee", "accountant"];

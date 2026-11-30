@@ -4,8 +4,6 @@ import { getAdminFirestore } from "@/lib/firebase/admin";
 import { isGoogleCalendarConfigured } from "@/lib/google-calendar/client";
 import { buildConsentUrl, OAUTH_STATE_COOKIE } from "@/lib/google-calendar/oauth";
 
-// firebase-admin needs Node's crypto/fs/net at import time - see
-// reset-password/route.ts for the full explanation.
 export const runtime = "nodejs";
 
 /**

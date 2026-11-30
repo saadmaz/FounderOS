@@ -3,8 +3,6 @@ import { INVITABLE_ROLES, verifyRequestUser } from "@/lib/auth/server";
 import { getAdminFirestore } from "@/lib/firebase/admin";
 import type { Role } from "@/lib/types";
 
-// firebase-admin needs Node's crypto/fs/net at import time - see
-// reset-password/route.ts for the full explanation.
 export const runtime = "nodejs";
 
 /**

@@ -6,8 +6,6 @@ import { inviteEmail } from "@/lib/email/messages";
 import { sendEmail } from "@/lib/email/send";
 import { ROLES } from "@/lib/types";
 
-// firebase-admin needs Node's crypto/fs/net at import time - see
-// reset-password/route.ts for the full explanation.
 export const runtime = "nodejs";
 
 function roleLabel(role: string): string {

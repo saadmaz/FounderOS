@@ -1,9 +1,7 @@
 import { NextResponse } from "next/server";
 import { getMemberRole, verifyRequestUser } from "@/lib/auth/server";
-import { cloudinary, parseAssetPath } from "@/lib/cloudinary-server";
+import { destroyCloudinaryAsset, parseAssetPath } from "@/lib/cloudinary-server";
 
-// firebase-admin needs Node's crypto/fs/net at import time - see
-// reset-password/route.ts for the full explanation.
 export const runtime = "nodejs";
 
 const VALID_RESOURCE_TYPES = ["image", "video", "raw"] as const;
@@ -40,7 +38,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    await cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
+    await destroyCloudinaryAsset(publicId, resourceType);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Cloudinary delete failed" }, { status: 502 });
