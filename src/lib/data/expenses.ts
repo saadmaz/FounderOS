@@ -12,7 +12,7 @@ import {
 } from "firebase/firestore";
 import { deleteCloudinaryAsset } from "@/lib/cloudinary";
 import { db } from "@/lib/firebase/client";
-import type { Expense, ExpenseStatus } from "@/lib/types";
+import type { Expense, ExpenseFunding, ExpenseStatus } from "@/lib/types";
 import { budgetPeriodRange } from "./budgets";
 import { now, omitUndefined } from "./firestore-helpers";
 import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
@@ -100,6 +100,25 @@ export async function setExpenseRecurring(
   });
 }
 
+/** Sets where an expense was paid from and, for personal ones, who paid -
+ * clearing payer fields that no longer apply (deleteField, same reasoning as
+ * setExpenseStatus). Moving to company funds also drops any reimbursement,
+ * since nothing is owed back on those. */
+export async function setExpenseFunding(
+  workspaceId: string,
+  expenseId: string,
+  funding: { fundedBy: ExpenseFunding; paidById?: string; paidByName?: string }
+) {
+  const personal = funding.fundedBy === "personal";
+  return updateDoc(doc(db, path(workspaceId), expenseId), {
+    fundedBy: funding.fundedBy,
+    paidById: personal && funding.paidById ? funding.paidById : deleteField(),
+    paidByName: personal && !funding.paidById && funding.paidByName ? funding.paidByName : deleteField(),
+    ...(personal ? {} : { status: "pending" satisfies ExpenseStatus, reimbursedAt: deleteField(), reimbursedBy: deleteField() }),
+    updatedAt: now(),
+  });
+}
+
 /** Same as setExpenseStatus("reimbursed") but for many expenses in one
  * Firestore batch (a single payout covering several logged expenses),
  * chunked at 400 writes/batch (Firestore's limit is 500). */
@@ -163,6 +182,9 @@ export async function rolloverRecurringExpenses(workspaceId: string, expenses: E
           date: next,
           description: latest.description,
           status: "pending",
+          fundedBy: latest.fundedBy,
+          paidById: latest.paidById,
+          paidByName: latest.paidByName,
           recurringInterval: interval,
           recurringRootId: rootId,
           createdBy: latest.createdBy,

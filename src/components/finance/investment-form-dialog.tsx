@@ -27,9 +27,11 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { AttachmentField } from "@/components/finance/attachment-field";
 import { CurrencySelect } from "@/components/finance/currency-select";
+import { PersonField, type PersonValue } from "@/components/finance/person-field";
 import { deleteCloudinaryAsset, uploadDocumentToCloudinary } from "@/lib/cloudinary";
 import { omitUndefined } from "@/lib/data/firestore-helpers";
-import { createInvestment, updateInvestment } from "@/lib/data/investments";
+import { createInvestment, setInvestmentInvestor, updateInvestment } from "@/lib/data/investments";
+import { companyPeople } from "@/lib/finance/ledger";
 import { toDateInputValue } from "@/lib/format";
 import {
   INVESTMENT_STATUSES,
@@ -37,6 +39,7 @@ import {
   type Company,
   type FinanceAttachment,
   type Investment,
+  type WorkspaceMember,
 } from "@/lib/types";
 
 const schema = z.object({
@@ -88,16 +91,23 @@ export function InvestmentFormDialog({
   open,
   onOpenChange,
   workspaceId,
+  memberId,
+  members,
   companies,
   investment,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   workspaceId: string;
+  /** The signed-in member - default investor and createdBy. */
+  memberId: string;
+  members: WorkspaceMember[];
   companies: Company[];
   investment?: Investment | null;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const [investor, setInvestor] = useState<PersonValue>({ memberId });
+  const [investorError, setInvestorError] = useState<string | null>(null);
   const [documentFiles, setDocumentFiles] = useState<File[]>([]);
   const [removedDocuments, setRemovedDocuments] = useState<FinanceAttachment[]>([]);
   const isEditing = Boolean(investment);
@@ -117,6 +127,16 @@ export function InvestmentFormDialog({
     if (!open) return;
     setDocumentFiles([]);
     setRemovedDocuments([]);
+    setInvestorError(null);
+    setInvestor(
+      investment
+        ? investment.investorId
+          ? { memberId: investment.investorId }
+          : investment.investorName
+            ? { name: investment.investorName }
+            : { memberId }
+        : { memberId }
+    );
     if (investment) {
       reset({
         companyId: investment.companyId,
@@ -160,6 +180,14 @@ export function InvestmentFormDialog({
   }
 
   async function onSubmit(values: FormValues) {
+    if (!investor.memberId && !investor.name?.trim()) {
+      setInvestorError("Who put this money in?");
+      return;
+    }
+    setInvestorError(null);
+    const investorFields = investor.memberId
+      ? { investorId: investor.memberId }
+      : { investorName: investor.name!.trim() };
     setSubmitting(true);
     try {
       const date = new Date(`${values.date}T00:00:00`).getTime();
@@ -177,9 +205,10 @@ export function InvestmentFormDialog({
       });
       if (isEditing && investment) {
         await updateInvestment(workspaceId, investment.id, payload);
+        await setInvestmentInvestor(workspaceId, investment.id, investorFields);
         toast.success("Investment updated");
       } else {
-        await createInvestment(workspaceId, payload);
+        await createInvestment(workspaceId, { ...payload, ...investorFields, createdBy: memberId });
         toast.success("Investment logged");
       }
       onOpenChange(false);
@@ -252,6 +281,16 @@ export function InvestmentFormDialog({
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <PersonField
+              label="Who put the money in?"
+              people={companyPeople(members, watch("companyId"))}
+              value={investor}
+              onChange={setInvestor}
+            />
+            {investorError && <p className="text-xs text-danger">{investorError}</p>}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

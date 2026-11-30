@@ -18,6 +18,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { useCompanies } from "@/lib/data/companies";
 import { useExpenses } from "@/lib/data/expenses";
 import { useInvestments } from "@/lib/data/investments";
+import { owedToPeople, reimbursedToPeople } from "@/lib/finance/ledger";
 import { useMeetings } from "@/lib/data/meetings";
 import { useTasks } from "@/lib/data/tasks";
 import { useTimeEntries } from "@/lib/data/time-entries";
@@ -118,11 +119,11 @@ export default function AnalyticsPage() {
   // which only labels chart data that stays a plain numeric sum.
   const totalPutIn = useMemo(() => formatMixedCurrencyTotal(expenses), [expenses]);
   const totalReimbursed = useMemo(
-    () => formatMixedCurrencyTotal(expenses.filter((e) => e.status === "reimbursed")),
+    () => formatMixedCurrencyTotal(reimbursedToPeople(expenses)),
     [expenses]
   );
   const pendingReimbursement = useMemo(
-    () => formatMixedCurrencyTotal(expenses.filter((e) => e.status === "pending")),
+    () => formatMixedCurrencyTotal(owedToPeople(expenses)),
     [expenses]
   );
   const totalInvested = useMemo(() => formatMixedCurrencyTotal(investments), [investments]);
