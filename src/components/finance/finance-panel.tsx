@@ -75,6 +75,17 @@ import {
 } from "@/lib/data/expenses";
 import { deleteInvestment, setInvestmentStatus, useInvestments } from "@/lib/data/investments";
 import { useMembers } from "@/lib/data/members";
+import {
+  expensePayerKey,
+  fundsMovements,
+  isOwed,
+  isReimbursable,
+  investorKey,
+  owedToPeople,
+  personBalances,
+  UNASSIGNED,
+  type PersonBalance,
+} from "@/lib/finance/ledger";
 import { deleteVendor, useVendors } from "@/lib/data/vendors";
 import { formatCurrency, formatDate, formatMixedCurrencyTotal, toDateInputValue } from "@/lib/format";
 import { scrollMainToTop } from "@/lib/scroll";
@@ -104,7 +115,16 @@ const EXPENSE_STATUS_STYLES: Record<ExpenseStatus, string> = {
   reimbursed: "bg-success/10 text-success",
 };
 
-function ExpenseStatusBadge({ status }: { status: ExpenseStatus }) {
+function ExpenseStatusBadge({ expense }: { expense: Expense }) {
+  if (!isReimbursable(expense)) {
+    return (
+      <span className="inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary ring-1 ring-inset ring-current/15">
+        <span className="size-1.5 shrink-0 rounded-full bg-current" />
+        Company funds
+      </span>
+    );
+  }
+  const status: ExpenseStatus = expense.status;
   return (
     <span
       className={cn(
@@ -217,7 +237,9 @@ export function FinancePanel({ company }: { company?: Company }) {
   const { user } = useAuth();
   const { workspace, role } = useWorkspace();
   const workspaceId = workspace?.id ?? null;
-  const canEdit = role === "owner" || role === "admin" || role === "accountant";
+  // canManageFinance in firestore.rules, plus co-founders (whom the rules
+  // limit to their own companies).
+  const canEdit = role === "owner" || role === "admin" || role === "accountant" || role === "cofounder";
 
   const { data: allCompanies } = useCompanies(workspaceId);
   const companies = useMemo(() => (company ? [company] : allCompanies), [company, allCompanies]);
@@ -290,7 +312,9 @@ export function FinancePanel({ company }: { company?: Company }) {
   const visibleExpenses = useMemo(() => {
     let list = scopedExpenses;
     if (expenseCategoryFilter !== "all") list = list.filter((e) => e.category === expenseCategoryFilter);
-    if (expenseStatusFilter !== "all") list = list.filter((e) => e.status === expenseStatusFilter);
+    if (expenseStatusFilter === "company") list = list.filter((e) => !isReimbursable(e));
+    else if (expenseStatusFilter !== "all")
+      list = list.filter((e) => isReimbursable(e) && e.status === expenseStatusFilter);
     const bounds = dateRangePresetBounds(expenseDateRange);
     if (bounds) list = list.filter((e) => e.date >= bounds[0] && e.date < bounds[1]);
     const q = expenseSearch.trim().toLowerCase();
@@ -321,12 +345,12 @@ export function FinancePanel({ company }: { company?: Company }) {
   const selectedPendingIds = useMemo(
     () =>
       visibleExpenses
-        .filter((e) => e.status === "pending" && selectedExpenseIds.has(e.id))
+        .filter((e) => isOwed(e) && selectedExpenseIds.has(e.id))
         .map((e) => e.id),
     [visibleExpenses, selectedExpenseIds]
   );
   const selectablePendingIds = useMemo(
-    () => visibleExpenses.filter((e) => e.status === "pending").map((e) => e.id),
+    () => visibleExpenses.filter(isOwed).map((e) => e.id),
     [visibleExpenses]
   );
 
@@ -336,16 +360,18 @@ export function FinancePanel({ company }: { company?: Company }) {
   // adding incompatible amounts into one misleading number (see its doc
   // comment). A single-currency selection collapses to one formatted amount,
   // same as before.
-  const totalPutIn = useMemo(() => formatMixedCurrencyTotal(scopedExpenses), [scopedExpenses]);
-  const totalReimbursed = useMemo(
-    () => formatMixedCurrencyTotal(scopedExpenses.filter((e) => e.status === "reimbursed")),
-    [scopedExpenses]
-  );
-  const pendingReimbursement = useMemo(
-    () => formatMixedCurrencyTotal(scopedExpenses.filter((e) => e.status === "pending")),
-    [scopedExpenses]
-  );
+  const totalSpent = useMemo(() => formatMixedCurrencyTotal(scopedExpenses), [scopedExpenses]);
+  const pendingReimbursement = useMemo(() => formatMixedCurrencyTotal(owedToPeople(scopedExpenses)), [scopedExpenses]);
   const totalInvested = useMemo(() => formatMixedCurrencyTotal(scopedInvestments), [scopedInvestments]);
+  const availableFunds = useMemo(
+    () => formatMixedCurrencyTotal(fundsMovements(scopedInvestments, scopedExpenses)),
+    [scopedInvestments, scopedExpenses]
+  );
+  const balances = useMemo(
+    () => personBalances(scopedInvestments, scopedExpenses, members),
+    [scopedInvestments, scopedExpenses, members]
+  );
+  const balanceByKey = useMemo(() => new Map(balances.map((b) => [b.key, b])), [balances]);
 
   // Runs once per mount, not on every budgets/expenses refetch
   // (rolloverRecurringBudgets/rolloverRecurringExpenses are idempotent, so a
@@ -429,8 +455,8 @@ export function FinancePanel({ company }: { company?: Company }) {
    * you were looking at. */
   function handleExportExpenses() {
     const header = company
-      ? ["Date", "Title", "Category", "Vendor", "Status", "Currency", "Amount", "Logged by", "Description"]
-      : ["Date", "Company", "Title", "Category", "Vendor", "Status", "Currency", "Amount", "Logged by", "Description"];
+      ? ["Date", "Title", "Category", "Vendor", "Paid from", "Paid by", "Status", "Currency", "Amount", "Logged by", "Description"]
+      : ["Date", "Company", "Title", "Category", "Vendor", "Paid from", "Paid by", "Status", "Currency", "Amount", "Logged by", "Description"];
     downloadCsv(
       company
         ? `${company.name}-expenses-${toDateInputValue()}.csv`
@@ -443,7 +469,9 @@ export function FinancePanel({ company }: { company?: Company }) {
           e.title,
           EXPENSE_CATEGORIES.find((c) => c.value === e.category)?.label ?? e.category,
           e.vendor ?? "",
-          EXPENSE_STATUSES.find((s) => s.value === e.status)?.label ?? e.status,
+          isReimbursable(e) ? "Paid personally" : "Company funds",
+          isReimbursable(e) ? (balanceByKey.get(expensePayerKey(e) ?? "")?.name ?? "") : "",
+          isReimbursable(e) ? (EXPENSE_STATUSES.find((s) => s.value === e.status)?.label ?? e.status) : "",
           e.currency,
           e.amount,
           memberById.get(e.createdBy)?.displayName ?? "",
@@ -520,30 +548,6 @@ export function FinancePanel({ company }: { company?: Company }) {
           <TabsContent value="overview" className="mt-4 space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <StatCard
-                label="Total Put In"
-                value={totalPutIn}
-                icon={Wallet}
-                accent="text-danger"
-                accentBg="bg-danger/10"
-                loading={expensesLoading}
-              />
-              <StatCard
-                label="Pending Reimbursement"
-                value={pendingReimbursement}
-                icon={Clock}
-                accent="text-warning"
-                accentBg="bg-warning/10"
-                loading={expensesLoading}
-              />
-              <StatCard
-                label="Reimbursed"
-                value={totalReimbursed}
-                icon={CircleCheck}
-                accent="text-success"
-                accentBg="bg-success/10"
-                loading={expensesLoading}
-              />
-              <StatCard
                 label="Total Invested"
                 value={totalInvested}
                 icon={Landmark}
@@ -551,7 +555,36 @@ export function FinancePanel({ company }: { company?: Company }) {
                 accentBg="bg-analytics-purple/10"
                 loading={investmentsLoading}
               />
+              <StatCard
+                label="Available Funds"
+                value={availableFunds}
+                icon={CircleCheck}
+                accent="text-success"
+                accentBg="bg-success/10"
+                loading={investmentsLoading || expensesLoading}
+              />
+              <StatCard
+                label="Owed to People"
+                value={pendingReimbursement}
+                icon={Clock}
+                accent="text-warning"
+                accentBg="bg-warning/10"
+                loading={expensesLoading}
+              />
+              <StatCard
+                label="Total Spent"
+                value={totalSpent}
+                icon={Wallet}
+                accent="text-danger"
+                accentBg="bg-danger/10"
+                loading={expensesLoading}
+              />
             </div>
+            <p className="text-xs text-muted-foreground">
+              Available funds = money invested, minus expenses paid from company funds, minus reimbursements paid
+              back to people.
+            </p>
+            {!investmentsLoading && !expensesLoading && balances.length > 0 && <PeopleBalances balances={balances} />}
           </TabsContent>
 
           {/* ---------------- Expenses ---------------- */}
@@ -629,7 +662,13 @@ export function FinancePanel({ company }: { company?: Company }) {
                 <Select value={expenseStatusFilter} onValueChange={(v) => setExpenseStatusFilter(v ?? "all")}>
                   <SelectTrigger className="w-32">
                     <SelectValue placeholder="Status">
-                      {(v: string) => (v === "all" ? "Status" : EXPENSE_STATUSES.find((s) => s.value === v)?.label ?? v)}
+                      {(v: string) =>
+                        v === "all"
+                          ? "Status"
+                          : v === "company"
+                            ? "Company funds"
+                            : (EXPENSE_STATUSES.find((s) => s.value === v)?.label ?? v)
+                      }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -639,6 +678,7 @@ export function FinancePanel({ company }: { company?: Company }) {
                         {s.label}
                       </SelectItem>
                     ))}
+                    <SelectItem value="company">Company funds</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={expenseDateRange} onValueChange={(v) => setExpenseDateRange((v ?? "all") as DateRangePreset)}>
@@ -718,7 +758,7 @@ export function FinancePanel({ company }: { company?: Company }) {
                       <TableRow key={e.id} className="hover:bg-secondary/40">
                         {canEdit && (
                           <TableCell className="py-2">
-                            {e.status === "pending" && (
+                            {isOwed(e) && (
                               <Checkbox
                                 checked={selectedExpenseIds.has(e.id)}
                                 onCheckedChange={() => toggleExpenseSelected(e.id)}
@@ -753,10 +793,17 @@ export function FinancePanel({ company }: { company?: Company }) {
                               {/* Only shown for expenses someone else logged - in a
                                   single-member workspace every row would say "Logged
                                   by You", which is just noise. */}
-                              {e.createdBy !== user?.uid && memberById.get(e.createdBy) && (
+                              {isReimbursable(e) ? (
                                 <p className="truncate text-xs text-muted-foreground-2">
-                                  Logged by {memberById.get(e.createdBy)?.displayName}
+                                  Paid by {balanceByKey.get(expensePayerKey(e) ?? "")?.name ?? "—"}
                                 </p>
+                              ) : (
+                                e.createdBy !== user?.uid &&
+                                memberById.get(e.createdBy) && (
+                                  <p className="truncate text-xs text-muted-foreground-2">
+                                    Logged by {memberById.get(e.createdBy)?.displayName}
+                                  </p>
+                                )
                               )}
                             </div>
                             {e.recurringInterval && (
@@ -778,9 +825,9 @@ export function FinancePanel({ company }: { company?: Company }) {
                         </TableCell>
                         <TableCell className="py-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <ExpenseStatusBadge status={e.status} />
+                            <ExpenseStatusBadge expense={e} />
                             <ExpenseStatusHint expense={e} memberById={memberById} />
-                            {canEdit && e.status !== "reimbursed" && (
+                            {canEdit && isOwed(e) && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -1028,6 +1075,8 @@ export function FinancePanel({ company }: { company?: Company }) {
                               <p className="truncate text-sm font-medium">{inv.description || "Untitled investment"}</p>
                               <p className="truncate text-xs text-muted-foreground">
                                 {INVESTMENT_TYPES.find((t) => t.value === inv.type)?.label ?? inv.type}
+                                {investorKey(inv) !== UNASSIGNED &&
+                                  ` · from ${balanceByKey.get(investorKey(inv))?.name ?? "—"}`}
                               </p>
                             </div>
                             <AttachmentPreview attachments={inv.documents} label="Documents" />
@@ -1202,6 +1251,7 @@ export function FinancePanel({ company }: { company?: Company }) {
             onOpenChange={setExpenseDialogOpen}
             workspaceId={workspace.id}
             memberId={user.uid}
+            members={members}
             companies={companies}
             expense={editingExpense}
           />
@@ -1223,6 +1273,8 @@ export function FinancePanel({ company }: { company?: Company }) {
             open={investmentDialogOpen}
             onOpenChange={setInvestmentDialogOpen}
             workspaceId={workspace.id}
+            memberId={user.uid}
+            members={members}
             companies={companies}
             investment={editingInvestment}
           />
@@ -1235,5 +1287,50 @@ export function FinancePanel({ company }: { company?: Company }) {
         </>
       )}
     </>
+  );
+}
+
+/** Who put in what: capital invested, money paid out of pocket, and what
+ * the company still owes each person. */
+function PeopleBalances({ balances }: { balances: PersonBalance[] }) {
+  const fmt = (ms: PersonBalance["invested"]) => (ms.length ? formatMixedCurrencyTotal(ms) : "—");
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-medium">By person</h3>
+      <div className="overflow-x-auto rounded-xl border border-border shadow-sm">
+        <Table>
+          <TableHeader className="bg-surface">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="text-xs font-medium text-muted-foreground">Person</TableHead>
+              <TableHead className="text-right text-xs font-medium text-muted-foreground">Invested</TableHead>
+              <TableHead className="text-right text-xs font-medium text-muted-foreground">Share</TableHead>
+              <TableHead className="text-right text-xs font-medium text-muted-foreground">Paid personally</TableHead>
+              <TableHead className="text-right text-xs font-medium text-muted-foreground">Reimbursed</TableHead>
+              <TableHead className="text-right text-xs font-medium text-muted-foreground">Owed to them</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {balances.map((b) => (
+              <TableRow key={b.key} className="hover:bg-secondary/40">
+                <TableCell className="py-2 text-sm font-medium">{b.name}</TableCell>
+                <TableCell className="py-2 text-right text-sm tabular-nums">{fmt(b.invested)}</TableCell>
+                <TableCell className="py-2 text-right text-sm tabular-nums text-muted-foreground">
+                  {b.share === null || b.invested.length === 0 ? "—" : `${Math.round(b.share * 1000) / 10}%`}
+                </TableCell>
+                <TableCell className="py-2 text-right text-sm tabular-nums">{fmt(b.paidPersonally)}</TableCell>
+                <TableCell className="py-2 text-right text-sm tabular-nums text-muted-foreground">
+                  {fmt(b.reimbursed)}
+                </TableCell>
+                <TableCell
+                  className={cn("py-2 text-right text-sm font-medium tabular-nums", b.owed.length > 0 && "text-warning")}
+                >
+                  {fmt(b.owed)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
   );
 }

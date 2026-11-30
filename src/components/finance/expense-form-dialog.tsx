@@ -26,17 +26,28 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { AttachmentField } from "@/components/finance/attachment-field";
+import { PersonField, type PersonValue } from "@/components/finance/person-field";
 import { deleteCloudinaryAsset, uploadDocumentToCloudinary } from "@/lib/cloudinary";
 import { omitUndefined } from "@/lib/data/firestore-helpers";
-import { createExpense, setExpenseRecurring, setExpenseStatus, updateExpense } from "@/lib/data/expenses";
+import {
+  createExpense,
+  setExpenseFunding,
+  setExpenseRecurring,
+  setExpenseStatus,
+  updateExpense,
+} from "@/lib/data/expenses";
+import { companyPeople, expenseFunding } from "@/lib/finance/ledger";
 import { toDateInputValue } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import {
   BUDGET_PERIODS,
   EXPENSE_CATEGORIES,
+  EXPENSE_FUNDING,
   EXPENSE_STATUSES,
   type Company,
   type Expense,
   type FinanceAttachment,
+  type WorkspaceMember,
 } from "@/lib/types";
 
 const schema = z.object({
@@ -50,6 +61,7 @@ const schema = z.object({
     .refine((v) => !isNaN(Number(v)) && Number(v) > 0, "Amount must be greater than 0"),
   currency: z.string().min(1),
   date: z.string().min(1),
+  fundedBy: z.enum(["personal", "company"]),
   status: z.enum(["pending", "reimbursed"]),
   // Only read when status is "reimbursed" - always kept populated (defaults
   // to today) so there's nothing to validate conditionally.
@@ -69,6 +81,7 @@ const emptyDefaults = (companies: Company[]): FormValues => ({
   amount: "",
   currency: companies[0]?.currency ?? "LKR",
   date: toDateInputValue(),
+  fundedBy: "personal",
   status: "pending",
   reimbursedAt: toDateInputValue(),
   recurring: false,
@@ -89,6 +102,7 @@ export function ExpenseFormDialog({
   onOpenChange,
   workspaceId,
   memberId,
+  members,
   companies,
   expense,
 }: {
@@ -96,10 +110,13 @@ export function ExpenseFormDialog({
   onOpenChange: (v: boolean) => void;
   workspaceId: string;
   memberId: string;
+  members: WorkspaceMember[];
   companies: Company[];
   expense?: Expense | null;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const [payer, setPayer] = useState<PersonValue>({ memberId });
+  const [payerError, setPayerError] = useState<string | null>(null);
   const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
   const [removedReceipts, setRemovedReceipts] = useState<FinanceAttachment[]>([]);
   const isEditing = Boolean(expense);
@@ -119,6 +136,14 @@ export function ExpenseFormDialog({
     if (!open) return;
     setReceiptFiles([]);
     setRemovedReceipts([]);
+    setPayerError(null);
+    setPayer(
+      expense?.paidById
+        ? { memberId: expense.paidById }
+        : expense?.paidByName
+          ? { name: expense.paidByName }
+          : { memberId: expense?.createdBy ?? memberId }
+    );
     if (expense) {
       reset({
         companyId: expense.companyId,
@@ -128,6 +153,7 @@ export function ExpenseFormDialog({
         amount: String(expense.amount),
         currency: expense.currency,
         date: toDateInputValue(expense.date),
+        fundedBy: expenseFunding(expense),
         status: expense.status,
         reimbursedAt: toDateInputValue(expense.reimbursedAt ?? Date.now()),
         recurring: Boolean(expense.recurringInterval),
@@ -166,6 +192,18 @@ export function ExpenseFormDialog({
   }
 
   async function onSubmit(values: FormValues) {
+    const personal = values.fundedBy === "personal";
+    if (personal && !payer.memberId && !payer.name?.trim()) {
+      setPayerError("Who paid for this?");
+      return;
+    }
+    setPayerError(null);
+    const funding = {
+      fundedBy: values.fundedBy,
+      ...(personal ? (payer.memberId ? { paidById: payer.memberId } : { paidByName: payer.name!.trim() }) : {}),
+    };
+    // Nothing is owed back on company-funded expenses.
+    const status = personal ? values.status : "pending";
     setSubmitting(true);
     try {
       const date = new Date(`${values.date}T00:00:00`).getTime();
@@ -189,23 +227,25 @@ export function ExpenseFormDialog({
           description: values.description || undefined,
           receipts,
         }));
+        await setExpenseFunding(workspaceId, expense.id, funding);
         // Re-stamps reimbursedAt whenever status just became "reimbursed" or
         // the date was corrected on an expense that already was - the second
         // case is exactly what's otherwise missing: a way to back-date a
         // reimbursement instead of it staying stuck at whenever it was first
         // marked.
+        // (setExpenseFunding already reset status for company-funded ones.)
         if (
-          values.status !== expense.status ||
-          (values.status === "reimbursed" && reimbursedAt !== expense.reimbursedAt)
+          personal &&
+          (status !== expense.status || (status === "reimbursed" && reimbursedAt !== expense.reimbursedAt))
         ) {
-          await setExpenseStatus(workspaceId, expense.id, values.status, memberId, reimbursedAt);
+          await setExpenseStatus(workspaceId, expense.id, status, memberId, reimbursedAt);
         }
         if (newInterval !== (expense.recurringInterval ?? undefined)) {
           await setExpenseRecurring(workspaceId, expense.id, newInterval);
         }
         toast.success("Expense updated");
       } else {
-        const reimbursedNow = values.status === "reimbursed";
+        const reimbursedNow = status === "reimbursed";
         await createExpense(workspaceId, omitUndefined({
           companyId: values.companyId,
           title: values.title,
@@ -214,7 +254,8 @@ export function ExpenseFormDialog({
           amount: Number(values.amount),
           currency: values.currency,
           date,
-          status: values.status,
+          status,
+          ...funding,
           reimbursedAt: reimbursedNow ? reimbursedAt : undefined,
           reimbursedBy: reimbursedNow ? memberId : undefined,
           recurringInterval: newInterval,
@@ -341,31 +382,67 @@ export function ExpenseFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>Status</Label>
-            <Select
-              value={watch("status")}
-              onValueChange={(v) => setValue("status", v as FormValues["status"])}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue>
-                  {(v: string) => EXPENSE_STATUSES.find((s) => s.value === v)?.label ?? v}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {EXPENSE_STATUSES.map((s) => (
-                  <SelectItem key={s.value} value={s.value}>
-                    {s.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label>Paid from</Label>
+            <div className="grid grid-cols-2 gap-2">
+              {EXPENSE_FUNDING.map((f) => (
+                <button
+                  key={f.value}
+                  type="button"
+                  onClick={() => setValue("fundedBy", f.value)}
+                  className={cn(
+                    "rounded-lg border p-2 text-left transition-colors",
+                    watch("fundedBy") === f.value
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:border-border-hover"
+                  )}
+                >
+                  <p className="text-sm font-medium">{f.label}</p>
+                  <p className="text-xs text-muted-foreground">{f.hint}</p>
+                </button>
+              ))}
+            </div>
           </div>
 
-          {watch("status") === "reimbursed" && (
-            <div className="space-y-1.5">
-              <Label>Reimbursed on</Label>
-              <DatePicker value={watch("reimbursedAt")} onChange={(v) => setValue("reimbursedAt", v)} />
-            </div>
+          {watch("fundedBy") === "personal" && (
+            <>
+              <div className="space-y-1.5">
+                <PersonField
+                  label="Who paid?"
+                  people={companyPeople(members, watch("companyId"))}
+                  value={payer}
+                  onChange={setPayer}
+                />
+                {payerError && <p className="text-xs text-danger">{payerError}</p>}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Reimbursement</Label>
+                <Select
+                  value={watch("status")}
+                  onValueChange={(v) => setValue("status", v as FormValues["status"])}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue>
+                      {(v: string) => EXPENSE_STATUSES.find((s) => s.value === v)?.label ?? v}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EXPENSE_STATUSES.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {watch("status") === "reimbursed" && (
+                <div className="space-y-1.5">
+                  <Label>Reimbursed on</Label>
+                  <DatePicker value={watch("reimbursedAt")} onChange={(v) => setValue("reimbursedAt", v)} />
+                </div>
+              )}
+            </>
           )}
 
           <div className="space-y-1.5">

@@ -311,6 +311,16 @@ export const EXPENSE_STATUSES: { value: ExpenseStatus; label: string }[] = [
   { value: "reimbursed", label: "Reimbursed" },
 ];
 
+/** Where an expense's money came from: the company's pooled funds (the
+ * capital founders invested) or someone's own pocket - only the latter is
+ * owed back, so only the latter has a reimbursement status that matters. */
+export type ExpenseFunding = "company" | "personal";
+
+export const EXPENSE_FUNDING: { value: ExpenseFunding; label: string; hint: string }[] = [
+  { value: "personal", label: "Paid personally", hint: "Someone paid out of pocket - to be reimbursed" },
+  { value: "company", label: "Company funds", hint: "Paid from the money invested in the company" },
+];
+
 /** A receipt uploaded to Cloudinary and attached to an expense. publicId +
  * resourceType are kept (not just the url) because deleting a Cloudinary
  * asset later needs both. */
@@ -348,6 +358,14 @@ export interface Expense {
   date: number;
   description?: string;
   status: ExpenseStatus;
+  /** Absent on expenses logged before funding sources existed - read via
+   * expenseFunding() (src/lib/finance/ledger.ts), which treats them as
+   * "personal" (what every expense meant back then). */
+  fundedBy?: ExpenseFunding;
+  /** Who paid out of pocket (personal expenses only): a WorkspaceMember id,
+   * or just a name for someone without an account. Falls back to createdBy. */
+  paidById?: string;
+  paidByName?: string;
   /** When `status` last became "reimbursed" and who marked it - set by
    * setExpenseStatus/bulkMarkExpensesReimbursed (src/lib/data/expenses.ts),
    * not hand-edited. Absent while status is "pending". */
@@ -458,6 +476,12 @@ export interface Investment {
   currency: string;
   date: number;
   note?: string;
+  /** Who put the money in: a WorkspaceMember id (a founder with an
+   * account), or just a name for an outside investor. Both absent on
+   * investments logged before this existed ("Unassigned"). */
+  investorId?: string;
+  investorName?: string;
+  createdBy?: string; // WorkspaceMember id
   /** Supporting documents - bank transfer confirmations, signed agreements,
    * cap table extracts, anything backing up the record. Broader than
    * Expense's `receipts` (same FinanceAttachment shape, different name

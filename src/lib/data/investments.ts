@@ -1,6 +1,6 @@
 "use client";
 
-import { addDoc, collection, doc, orderBy, updateDoc, deleteDoc } from "firebase/firestore";
+import { addDoc, collection, deleteField, doc, orderBy, updateDoc, deleteDoc } from "firebase/firestore";
 import { deleteCloudinaryAsset } from "@/lib/cloudinary";
 import { db } from "@/lib/firebase/client";
 import type { Investment, InvestmentStatus } from "@/lib/types";
@@ -45,6 +45,20 @@ export async function updateInvestment(workspaceId: string, investmentId: string
       updatedAt: now(),
     })
   );
+}
+
+/** Sets who put the money in: a member id or an outside name, never both -
+ * the other is cleared with deleteField (updateInvestment can only omit). */
+export async function setInvestmentInvestor(
+  workspaceId: string,
+  investmentId: string,
+  investor: { investorId?: string; investorName?: string }
+) {
+  return updateDoc(doc(db, path(workspaceId), investmentId), {
+    investorId: investor.investorId || deleteField(),
+    investorName: !investor.investorId && investor.investorName ? investor.investorName : deleteField(),
+    updatedAt: now(),
+  });
 }
 
 /** Quick-action counterpart to opening the full edit dialog just to flip
