@@ -1,5 +1,7 @@
 # FounderOS
 
+[![CI](https://github.com/saadmaz/FounderOS/actions/workflows/ci.yml/badge.svg)](https://github.com/saadmaz/FounderOS/actions/workflows/ci.yml)
+
 An operating system for founders running several companies: projects, tasks, time, finances, CRM, goals and documents in one place.
 
 **Live:** [work.saadmaz.com](https://work.saadmaz.com)
@@ -7,6 +9,17 @@ An operating system for founders running several companies: projects, tasks, tim
 ## About
 
 A project by [Saad Mazhar](https://www.saadmaz.com).
+
+## Features
+
+- **Companies:** one workspace per company, with its own currency, notes, documents and members.
+- **Projects and tasks:** kanban boards, estimates, off-hours tracking and recurring work.
+- **Time:** timers and manual entries; meetings count towards hours logged.
+- **Finance:** budgets, expenses, investments and CSV export.
+- **CRM:** contacts and deals.
+- **Goals, ideas and learning:** progress tracking for each.
+- **Meetings and calendar:** recurring meetings, `.ics` export and Google Calendar sync.
+- **Analytics and dashboard:** calendar reporting periods compared with the period before.
 
 ## Routes
 
@@ -58,7 +71,15 @@ npm install
 npm run dev
 ```
 
-The app reads its backend settings from environment variables in `.env`.
+The app reads its public Firebase settings from `.env`. Server-only secrets for the Cloudflare Worker are listed by name in [`.dev.vars.example`](.dev.vars.example): copy it to `.dev.vars` (gitignored) for `npm run preview`, and set each one with `npx wrangler secret put <NAME>` in production.
+
+| Secret | Used for |
+| --- | --- |
+| `FIREBASE_ADMIN_*` | Server-side Firebase Admin access |
+| `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Signed file uploads |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_REPLY_TO` | Invite and notification emails |
+| `GOOGLE_OAUTH_*`, `GOOGLE_CALENDAR_WEBHOOK_TOKEN` | Google Calendar sync |
+| `CRON_SECRET` | Authenticates the Worker's scheduled calls to `/api/cron/*` |
 
 | Command | What it does |
 | --- | --- |
@@ -66,12 +87,37 @@ The app reads its backend settings from environment variables in `.env`.
 | `npm run build` | Create a production build |
 | `npm run start` | Serve the production build |
 | `npm run lint` | Run ESLint |
+| `npm run typecheck` | Type-check with `tsc` |
+| `npm test` | Run the unit tests once (Vitest) |
+| `npm run test:watch` | Run the unit tests in watch mode |
 | `npm run emulators` | `firebase emulators:start` |
 | `npm run seed` | `node scripts/seed.mjs` |
 | `npm run postinstall` | `patch-package` |
 | `npm run preview` | Preview the production build |
 | `npm run deploy` | Deploy |
 | `npm run cf-typegen` | Generate Cloudflare binding types |
+
+## Testing
+
+Unit tests live in `src/lib/__tests__/` and cover the pure business logic: recurring series, reporting periods, time and billing totals, `.ics` export and formatting. They run in a fixed time zone (`Asia/Colombo`, set in `vitest.config.ts`) so date maths gives the same result everywhere.
+
+CI runs lint, typecheck and tests on every push to `main` and every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
+## Project structure
+
+```text
+src/
+  app/          Next.js App Router pages and API routes
+  components/   UI components (shadcn/ui based)
+  lib/
+    data/       Firestore reads and writes, one file per collection
+    auth/       Firebase Authentication helpers
+    finance/    Budget and currency logic
+    __tests__/  Unit tests
+scripts/        Seed and maintenance scripts
+worker.ts       Cloudflare Worker entry (scheduled jobs)
+firestore.rules, storage.rules   Security rules
+```
 
 ## Deployment
 
