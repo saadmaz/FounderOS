@@ -62,7 +62,7 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^3.2.7",
-    "wrangler": "^4.169.1"
+    "wrangler": "^4.173.1"
   },
   "allowScripts": {
     "workerd@1.20261127.1": true
