@@ -27,11 +27,11 @@ import {
 import { omitUndefined } from "@/lib/data/firestore-helpers";
 import { createBudget, updateBudget } from "@/lib/data/budgets";
 import { toDateInputValue } from "@/lib/format";
-import { BUDGET_PERIODS, EXPENSE_CATEGORIES, type Budget, type Company } from "@/lib/types";
+import { BUDGET_PERIODS, EXPENSE_CATEGORIES, EXPENSE_CATEGORY_VALUES, type Budget, type Company } from "@/lib/types";
 
 const schema = z.object({
   companyId: z.string().min(1, "Pick a company"),
-  category: z.enum(["software", "payroll", "marketing", "office", "travel", "legal", "other"]),
+  category: z.enum(EXPENSE_CATEGORY_VALUES),
   period: z.enum(["monthly", "quarterly", "yearly"]),
   periodStart: z.string().min(1),
   allocatedAmount: z

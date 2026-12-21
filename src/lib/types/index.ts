@@ -280,24 +280,35 @@ export interface TimeOffEntry {
 
 // ===================== Finance =====================
 
-export type ExpenseCategory =
-  | "software"
-  | "payroll"
-  | "marketing"
-  | "office"
-  | "travel"
-  | "legal"
-  | "other";
-
-export const EXPENSE_CATEGORIES: { value: ExpenseCategory; label: string }[] = [
-  { value: "software", label: "Software" },
-  { value: "payroll", label: "Payroll" },
-  { value: "marketing", label: "Marketing" },
-  { value: "office", label: "Office" },
-  { value: "travel", label: "Travel" },
-  { value: "legal", label: "Legal" },
+/** Follows the usual small-business chart of accounts (and the lines of IRS
+ * Schedule C), so exports map onto what an accountant expects. `value` is
+ * stored on expenses and budgets: labels may change, values may not. */
+export const EXPENSE_CATEGORIES = [
+  { value: "software", label: "Software & Subscriptions" },
+  { value: "equipment", label: "Equipment & Hardware" },
+  { value: "payroll", label: "Payroll & Benefits" },
+  { value: "contractors", label: "Contractors & Freelancers" },
+  { value: "marketing", label: "Marketing & Advertising" },
+  { value: "office", label: "Office Supplies" },
+  { value: "rent", label: "Rent & Lease" },
+  { value: "utilities", label: "Utilities, Phone & Internet" },
+  { value: "food", label: "Food & Meals" },
+  { value: "travel", label: "Travel & Accommodation" },
+  { value: "vehicle", label: "Vehicle & Fuel" },
+  { value: "inventory", label: "Inventory & Materials" },
+  { value: "shipping", label: "Shipping & Delivery" },
+  { value: "maintenance", label: "Repairs & Maintenance" },
+  { value: "legal", label: "Legal & Professional" },
+  { value: "insurance", label: "Insurance" },
+  { value: "bank_fees", label: "Bank Fees & Interest" },
+  { value: "taxes", label: "Taxes & Licences" },
+  { value: "training", label: "Training & Education" },
+  { value: "events", label: "Events & Entertainment" },
   { value: "other", label: "Other" },
-];
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]["value"];
+export const EXPENSE_CATEGORY_VALUES = EXPENSE_CATEGORIES.map((c) => c.value);
 
 // Not Reimbursed -> Reimbursed - every expense you put in on a company's
 // behalf is expected to be paid back eventually, so this just tracks
@@ -571,7 +582,6 @@ export const DEAL_STAGES: { value: DealStage; label: string; description: string
 
 /** Stages a deal can still be dragged into/out of on the board - the two
  * closed stages are terminal outcomes, not a step in the flow. */
-export const OPEN_DEAL_STAGES = DEAL_STAGES.filter((s) => s.value !== "closed_won" && s.value !== "closed_lost");
 
 /** Maps this app's older 6-stage pipeline (lead/qualified/proposal/
  * negotiation/won/lost) onto the current 7-stage one, so deals written
@@ -714,11 +724,6 @@ export interface CalendarEvent {
 
 export type MeetingStatus = "scheduled" | "completed" | "cancelled";
 
-export const MEETING_STATUSES: { value: MeetingStatus; label: string }[] = [
-  { value: "scheduled", label: "Scheduled" },
-  { value: "completed", label: "Completed" },
-  { value: "cancelled", label: "Cancelled" },
-];
 
 export interface Meeting {
   id: string;

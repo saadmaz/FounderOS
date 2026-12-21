@@ -119,10 +119,20 @@ src/
     files/      File storage (Cloudflare R2): keys, access rules, signed links
     finance/    Budget and currency logic
     __tests__/  Unit tests
-scripts/        Seed and maintenance scripts
+scripts/        Demo data for the emulators
 worker.ts       Cloudflare Worker entry (scheduled jobs)
 firestore.rules, storage.rules   Security rules
 ```
+
+## How finance is calculated
+
+- **Available funds** = invested − spent from company funds − reimbursements paid out.
+- **Owed to a person** = what they paid personally and haven't been reimbursed for.
+- **Total spent** = every expense, however it was paid.
+- **Budget used** = expenses in the same company, category and currency, dated within the budget's period.
+- Currencies are never converted or added together. Totals list each one, and charts show the main one.
+
+The logic is in `src/lib/finance/`.
 
 ## File storage
 

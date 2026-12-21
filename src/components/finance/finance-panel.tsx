@@ -60,8 +60,6 @@ import { VendorFormDialog } from "@/components/finance/vendor-form-dialog";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { useCompanies } from "@/lib/data/companies";
 import {
-  budgetActualSpend,
-  budgetPeriodRange,
   deleteBudget,
   rolloverRecurringBudgets,
   useBudgets,
@@ -88,6 +86,7 @@ import {
   UNASSIGNED,
   type PersonBalance,
 } from "@/lib/finance/ledger";
+import { budgetActualSpend, budgetPeriodRange } from "@/lib/finance/schedule";
 import { deleteVendor, useVendors } from "@/lib/data/vendors";
 import { formatCurrency, formatDate, formatMixedCurrencyTotal, toDateInputValue } from "@/lib/format";
 import { scrollMainToTop } from "@/lib/scroll";
@@ -663,7 +662,7 @@ export function FinancePanel({ company }: { company?: Company }) {
                   />
                 </div>
                 <Select value={expenseCategoryFilter} onValueChange={(v) => setExpenseCategoryFilter(v ?? "all")}>
-                  <SelectTrigger className="w-36">
+                  <SelectTrigger className="w-48">
                     <SelectValue placeholder="Category">
                       {(v: string) => (v === "all" ? "Category" : EXPENSE_CATEGORIES.find((c) => c.value === v)?.label ?? v)}
                     </SelectValue>
@@ -1350,7 +1349,7 @@ function PeopleBalances({ balances }: { balances: PersonBalance[] }) {
             <TableRow className="hover:bg-transparent">
               <TableHead className="text-xs font-medium text-muted-foreground">Person</TableHead>
               <TableHead className="text-right text-xs font-medium text-muted-foreground">Invested</TableHead>
-              <TableHead className="text-right text-xs font-medium text-muted-foreground">Share</TableHead>
+              <TableHead className="text-right text-xs font-medium text-muted-foreground">Share of capital</TableHead>
               <TableHead className="text-right text-xs font-medium text-muted-foreground">Paid personally</TableHead>
               <TableHead className="text-right text-xs font-medium text-muted-foreground">Reimbursed</TableHead>
               <TableHead className="text-right text-xs font-medium text-muted-foreground">Owed to them</TableHead>

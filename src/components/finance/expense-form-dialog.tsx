@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import {
   BUDGET_PERIODS,
   EXPENSE_CATEGORIES,
+  EXPENSE_CATEGORY_VALUES,
   EXPENSE_FUNDING,
   EXPENSE_STATUSES,
   type Company,
@@ -56,7 +57,7 @@ const schema = z.object({
   companyId: z.string().min(1, "Pick a company"),
   title: z.string().min(1, "Give the expense a name").max(150),
   projectId: z.string(), // "" = not tied to a project
-  category: z.enum(["software", "payroll", "marketing", "office", "travel", "legal", "other"]),
+  category: z.enum(EXPENSE_CATEGORY_VALUES),
   vendor: z.string().optional(),
   amount: z
     .string()
