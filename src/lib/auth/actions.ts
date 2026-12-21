@@ -12,9 +12,9 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { doc, updateDoc } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { trackEvent } from "@/lib/analytics";
-import { auth, db, storage } from "@/lib/firebase/client";
+import { uploadPublicImage } from "@/lib/files/client";
+import { auth, db } from "@/lib/firebase/client";
 
 export async function signUpWithEmail(name: string, email: string, password: string) {
   const cred = await createUserWithEmailAndPassword(auth, email, password);
@@ -92,11 +92,8 @@ export async function updateUserProfile(
 
   let photoURL = user.photoURL ?? undefined;
   if (patch.photoFile) {
-    const ext = patch.photoFile.name.split(".").pop() ?? "jpg";
-    const path = `workspaces/${workspaceId}/avatars/${user.uid}-${Date.now()}.${ext}`;
-    const storageRef = ref(storage, path);
-    await uploadBytes(storageRef, patch.photoFile);
-    photoURL = await getDownloadURL(storageRef);
+    // Absolute: Firebase Auth stores it on the user, outside this origin.
+    photoURL = new URL(await uploadPublicImage(workspaceId, "avatars", patch.photoFile), window.location.origin).href;
   }
 
   const displayName = patch.displayName?.trim() || user.displayName || undefined;

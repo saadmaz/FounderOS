@@ -4,7 +4,6 @@ import { type FirebaseApp, getApps, initializeApp } from "firebase/app";
 import { type Analytics, isSupported as isAnalyticsSupported, getAnalytics } from "firebase/analytics";
 import { connectAuthEmulator, getAuth } from "firebase/auth";
 import { connectFirestoreEmulator, getFirestore } from "firebase/firestore";
-import { connectStorageEmulator, getStorage } from "firebase/storage";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -23,7 +22,6 @@ function createFirebaseApp(): FirebaseApp {
 export const app = createFirebaseApp();
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-export const storage = getStorage(app);
 
 // Analytics only works in the browser and only on environments it supports
 // (no IndexedDB, some webviews, etc. fail the check) - never call getAnalytics
@@ -61,6 +59,5 @@ if (
 ) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  connectStorageEmulator(storage, "127.0.0.1", 9199);
   globalThis.__founderosEmulatorsConnected = true;
 }
