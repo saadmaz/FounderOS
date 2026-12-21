@@ -1,3 +1,4 @@
+import { sumAmounts } from "./money";
 import type { Expense, ExpenseFunding, Investment, WorkspaceMember } from "@/lib/types";
 
 /**
@@ -58,9 +59,6 @@ export function fundsMovements(investments: Investment[], expenses: Expense[]): 
     ...expenses.filter((e) => isReimbursable(e) && e.status === "reimbursed").map(neg),
   ];
 }
-
-export const spentFromFunds = (expenses: Expense[]): Money[] =>
-  expenses.filter((e) => !isReimbursable(e)).map(money);
 
 export const owedToPeople = (expenses: Expense[]): Money[] => expenses.filter(isOwed).map(money);
 
@@ -124,8 +122,8 @@ export function personBalances(
   }
 
   const currencies = new Set(investments.map((i) => i.currency));
-  const totalInvested = investments.reduce((s, i) => s + i.amount, 0);
-  const sum = (ms: Money[]) => ms.reduce((s, m) => s + m.amount, 0);
+  const totalInvested = sumAmounts(investments);
+  const sum = sumAmounts;
   const list = [...rows.values()];
   if (currencies.size === 1 && totalInvested > 0) {
     for (const r of list) r.share = sum(r.invested) / totalInvested;

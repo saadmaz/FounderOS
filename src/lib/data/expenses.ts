@@ -12,9 +12,9 @@ import {
 } from "firebase/firestore";
 import { deleteAttachments } from "./attachments";
 import { db } from "@/lib/firebase/client";
+import { dueExpenses } from "@/lib/finance/schedule";
 import type { Expense, ExpenseFunding, ExpenseStatus } from "@/lib/types";
-import { budgetPeriodRange } from "./budgets";
-import { now, omitUndefined } from "./firestore-helpers";
+import { createIfAbsent, now, omitUndefined } from "./firestore-helpers";
 import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
 
@@ -153,55 +153,11 @@ export async function bulkMarkExpensesReimbursed(
   }
 }
 
-/**
- * For every recurring expense (recurringInterval set) whose latest
- * occurrence's period has fully passed, creates the occurrence(s) needed to
- * reach right now - catches up in one pass after a gap (reopening after 3
- * missed months creates all 3), same shape as rolloverRecurringBudgets.
- * Each chain is identified by recurringRootId (falling back to the
- * expense's own id for a chain's first instance) rather than matching
- * title/amount, which two unrelated expenses could share. Every generated
- * occurrence starts "pending" (it hasn't been reimbursed yet) and keeps the
- * originating occurrence's `createdBy` - it's attributed to whoever set the
- * recurrence up, not whoever happened to have the page open when it rolled.
- * Receipts never carry over; each occurrence needs its own.
- */
+/** Creates the occurrences every recurring expense is due (see dueExpenses).
+ * Safe to call each time Finance loads, from any number of tabs or people. */
 export async function rolloverRecurringExpenses(workspaceId: string, expenses: Expense[]) {
-  const nowMs = now();
-  const latestByChain = new Map<string, Expense>();
-  for (const e of expenses) {
-    if (!e.recurringInterval) continue;
-    const key = e.recurringRootId ?? e.id;
-    const current = latestByChain.get(key);
-    if (!current || e.date > current.date) latestByChain.set(key, e);
-  }
-  for (const [rootId, latest] of latestByChain.entries()) {
-    const interval = latest.recurringInterval!;
-    let [, next] = budgetPeriodRange({ period: interval, periodStart: latest.date });
-    while (next <= nowMs) {
-      await createExpense(
-        workspaceId,
-        omitUndefined({
-          companyId: latest.companyId,
-          title: latest.title,
-          projectId: latest.projectId,
-          vendor: latest.vendor,
-          category: latest.category,
-          amount: latest.amount,
-          currency: latest.currency,
-          date: next,
-          description: latest.description,
-          status: "pending",
-          fundedBy: latest.fundedBy,
-          paidById: latest.paidById,
-          paidByName: latest.paidByName,
-          recurringInterval: interval,
-          recurringRootId: rootId,
-          createdBy: latest.createdBy,
-        })
-      );
-      [, next] = budgetPeriodRange({ period: interval, periodStart: next });
-    }
+  for (const { id, data } of dueExpenses(expenses, now())) {
+    await createIfAbsent(path(workspaceId), id, omitUndefined({ ...data, workspaceId }));
   }
 }
 

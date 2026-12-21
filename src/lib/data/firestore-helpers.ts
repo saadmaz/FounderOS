@@ -1,10 +1,13 @@
 import {
   deleteField,
+  doc,
   type DocumentData,
   type FieldValue,
   type QueryDocumentSnapshot,
+  runTransaction,
   Timestamp,
 } from "firebase/firestore";
+import { db } from "@/lib/firebase/client";
 
 /** Converts Firestore Timestamp fields back to epoch millis on read. */
 export function fromFirestore<T>(snap: QueryDocumentSnapshot<DocumentData>): T {
@@ -18,6 +21,26 @@ export function fromFirestore<T>(snap: QueryDocumentSnapshot<DocumentData>): T {
 
 export function now(): number {
   return Date.now();
+}
+
+/** Creates a doc under a known id unless it's already there, never touching
+ * an existing one. For generated entries that several clients may race to
+ * create. */
+export async function createIfAbsent(collectionPath: string, id: string, data: DocumentData): Promise<void> {
+  const ref = doc(db, collectionPath, id);
+  await runTransaction(db, async (tx) => {
+    const exists = await tx.get(ref).then(
+      (snap) => snap.exists(),
+      (err) => {
+        // The rules let a co-founder read their own companies' records, but
+        // can't evaluate one that doesn't exist yet and deny it instead.
+        if ((err as { code?: string }).code === "permission-denied") return false;
+        throw err;
+      }
+    );
+    const ts = now();
+    if (!exists) tx.set(ref, { ...data, createdAt: ts, updatedAt: ts });
+  });
 }
 
 /**
