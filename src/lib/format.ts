@@ -115,8 +115,12 @@ export function formatMixedCurrencyTotal(items: { amount: number; currency: stri
   if (byCurrency.size === 0) return formatCurrency(0);
   return [...byCurrency.entries()]
     .sort((a, b) => b[1] - a[1]) // largest subtotal first
-    .map(([currency, amount]) => formatCurrency(amount, currency))
-    .join(" + ");
+    .map(([currency, amount], i) =>
+      i === 0
+        ? formatCurrency(amount, currency)
+        : `${amount < 0 ? "−" : "+"} ${formatCurrency(Math.abs(amount), currency)}`
+    )
+    .join(" ");
 }
 
 export function formatHours(hours: number) {

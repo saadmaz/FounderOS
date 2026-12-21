@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Meeting, Task, TimeEntry } from "../types";
-import {
-  formatFileSize,
+import { formatFileSize,
   formatHours,
   formatRelativeDate,
   initials,
@@ -10,8 +9,7 @@ import {
   sumTaskActualHours,
   sumTaskEstimatedHours,
   taskMinutesSpent,
-  toDateInputValue,
-} from "../format";
+  toDateInputValue, formatMixedCurrencyTotal } from "../format";
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 2, 18, 12, 0).getTime();
@@ -78,5 +76,15 @@ describe("formatting", () => {
 
   it("takes up to two initials", () => {
     expect(initials("ada lovelace byron")).toBe("AL");
+  });
+});
+
+describe("formatMixedCurrencyTotal", () => {
+  it("joins a negative subtotal with a minus sign", () => {
+    const total = formatMixedCurrencyTotal([
+      { amount: 100, currency: "LKR" },
+      { amount: -20, currency: "USD" },
+    ]);
+    expect(total).toMatch(/100 − \$20$/);
   });
 });
