@@ -26,3 +26,39 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  # The browser talks to Firestore directly, so these rules are the app's
+  # authorization layer.
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm install --global firebase-tools@15
+      - run: npm run test:rules
+
+  # Same build Cloudflare runs on deploy, plus the free plan's 3 MiB limit.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check the Worker fits the free plan
+        run: |
+          size=$(npx wrangler deploy --dry-run | tee /dev/stderr | sed -nE 's/.*gzip: ([0-9]+).*/\1/p')
+          test -n "$size" && test "$size" -lt 3072
