@@ -1,3 +1,4 @@
+import { sumAmounts } from "./finance/money";
 import type { Meeting, Task, TimeEntry } from "./types";
 
 /**
@@ -91,42 +92,26 @@ export function formatCurrency(amount: number, currency = "LKR") {
     // Doesn't change the look of USD/EUR/GBP, which already have a
     // narrow-symbol form identical to their default one.
     currencyDisplay: "narrowSymbol",
-    maximumFractionDigits: 0,
+    // Cents show whenever there are any, so rows always add up to totals.
+    trailingZeroDisplay: "stripIfInteger",
   }).format(amount);
-}
-
-/**
- * The currency to label a figure that's summed *across* companies (an
- * Overview stat card, an analytics chart) - each company's `currency`
- * field is authoritative, so if every company in view shares one, that's
- * the honest answer. A workspace with genuinely mixed currencies has no
- * single correct sum (there's no exchange-rate conversion here), so this
- * falls back to the workspace default rather than mislabeling the total
- * with whichever currency happened to be first.
- */
-export function commonCurrency(companies: { currency: string }[], fallback = "LKR"): string {
-  const first = companies[0]?.currency;
-  return first && companies.every((c) => c.currency === first) ? first : fallback;
 }
 
 /**
  * Sums `amount` per distinct `currency` and formats each subtotal
  * separately, joined with " + " - the honest counterpart to summing
- * straight into a number and labeling it with commonCurrency's fallback.
- * That pattern (still used for a single-currency total, or to *label* a
- * mixed one) hides the mix: adding a $100 expense and a Rs 100 expense as
+ * straight into one number, which hides the mix: adding a $100 expense and a Rs 100 expense as
  * a raw "200" is wrong regardless of which currency symbol it's printed
  * with. This keeps every currency's subtotal visible instead - a no-op
  * (single formatted amount) whenever everything already shares one
  * currency, which is the common case. Still no exchange-rate conversion
- * (see commonCurrency) - this only ever keeps same-currency amounts summed
+ * - this only ever keeps same-currency amounts summed
  * together, never converts one currency's value into another's.
  */
 export function formatMixedCurrencyTotal(items: { amount: number; currency: string }[]): string {
-  const byCurrency = new Map<string, number>();
-  for (const item of items) {
-    byCurrency.set(item.currency, (byCurrency.get(item.currency) ?? 0) + item.amount);
-  }
+  const groups = new Map<string, { amount: number }[]>();
+  for (const item of items) groups.set(item.currency, [...(groups.get(item.currency) ?? []), item]);
+  const byCurrency = new Map([...groups].map(([currency, list]) => [currency, sumAmounts(list)]));
   if (byCurrency.size === 0) return formatCurrency(0);
   return [...byCurrency.entries()]
     .sort((a, b) => b[1] - a[1]) // largest subtotal first

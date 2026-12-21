@@ -18,12 +18,12 @@ import { StatCard } from "@/components/shared/stat-card";
 import { useCompanies } from "@/lib/data/companies";
 import { useExpenses } from "@/lib/data/expenses";
 import { useInvestments } from "@/lib/data/investments";
-import { owedToPeople, reimbursedToPeople } from "@/lib/finance/ledger";
+import { isReimbursable, owedToPeople, reimbursedToPeople } from "@/lib/finance/ledger";
+import { mainCurrency, sumAmounts } from "@/lib/finance/money";
 import { useMeetings } from "@/lib/data/meetings";
 import { useTasks } from "@/lib/data/tasks";
 import { useTimeEntries } from "@/lib/data/time-entries";
 import {
-  commonCurrency,
   formatCurrency,
   formatHours,
   formatMixedCurrencyTotal,
@@ -108,16 +108,16 @@ export default function AnalyticsPage() {
 
   const loading = companiesLoading || tasksLoading || expensesLoading || investmentsLoading;
 
-  // No per-company filter here, so this is summing across every company at
-  // once - only label the total with a real currency if they all actually
-  // share one (see commonCurrency).
-  const displayCurrency = useMemo(() => commonCurrency(companies), [companies]);
+  // Charts have one axis, so they plot the main currency only. The stat
+  // cards list every currency.
+  const displayCurrency = useMemo(() => mainCurrency(expenses), [expenses]);
+  const chartExpenses = useMemo(
+    () => expenses.filter((e) => e.currency === displayCurrency),
+    [expenses, displayCurrency]
+  );
+  const currencyNote = chartExpenses.length < expenses.length ? ` · ${displayCurrency} only` : "";
 
-  // formatMixedCurrencyTotal keeps each currency's subtotal separately
-  // visible instead of silently adding incompatible amounts into one
-  // misleading number (see its doc comment) - unlike displayCurrency above,
-  // which only labels chart data that stays a plain numeric sum.
-  const totalPutIn = useMemo(() => formatMixedCurrencyTotal(expenses), [expenses]);
+  const totalSpent = useMemo(() => formatMixedCurrencyTotal(expenses), [expenses]);
   const totalReimbursed = useMemo(
     () => formatMixedCurrencyTotal(reimbursedToPeople(expenses)),
     [expenses]
@@ -137,21 +137,24 @@ export default function AnalyticsPage() {
 
   const monthlyTrend = useMemo(() => {
     const keys = lastNMonthKeys(6);
-    const putInByMonth = new Map<string, number>();
+    const paidByMonth = new Map<string, number>();
     const reimbursedByMonth = new Map<string, number>();
-    for (const e of expenses) {
-      const key = monthKey(e.date);
-      putInByMonth.set(key, (putInByMonth.get(key) ?? 0) + e.amount);
+    // Personal spending only: company-funded expenses are never paid back.
+    for (const e of chartExpenses.filter(isReimbursable)) {
+      const paid = monthKey(e.date);
+      paidByMonth.set(paid, (paidByMonth.get(paid) ?? 0) + e.amount);
       if (e.status === "reimbursed") {
-        reimbursedByMonth.set(key, (reimbursedByMonth.get(key) ?? 0) + e.amount);
+        // The month the money came back, not the month it was spent.
+        const back = monthKey(e.reimbursedAt ?? e.date);
+        reimbursedByMonth.set(back, (reimbursedByMonth.get(back) ?? 0) + e.amount);
       }
     }
     return keys.map((k) => ({
       month: monthLabel(k),
-      "Put In": Math.round(putInByMonth.get(k) ?? 0),
+      "Paid personally": Math.round(paidByMonth.get(k) ?? 0),
       Reimbursed: Math.round(reimbursedByMonth.get(k) ?? 0),
     }));
-  }, [expenses]);
+  }, [chartExpenses]);
 
   const hasFinanceData = expenses.length > 0;
 
@@ -181,14 +184,12 @@ export default function AnalyticsPage() {
       .filter((c) => c.status !== "archived")
       .map((c) => ({
         name: c.name,
-        amount: expenses
-          .filter((e) => e.companyId === c.id)
-          .reduce((s, e) => s + e.amount, 0),
+        amount: sumAmounts(chartExpenses.filter((e) => e.companyId === c.id)),
       }))
       .filter((c) => c.amount > 0)
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 8);
-  }, [companies, expenses]);
+  }, [companies, chartExpenses]);
 
   const taskStatusBreakdown = useMemo(() => {
     return TASK_STATUS_ORDER.map((status) => ({
@@ -205,7 +206,7 @@ export default function AnalyticsPage() {
     <>
       <PageHeader
         title="Analytics"
-        description="What you've put in and done for every company - money, investments, and hours."
+        description="What you've spent, invested and done for every company."
       />
 
       <div className="flex-1 space-y-6 p-4 lg:p-6">
@@ -219,8 +220,8 @@ export default function AnalyticsPage() {
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <StatCard
-                label="Total Put In"
-                value={totalPutIn}
+                label="Total Spent"
+                value={totalSpent}
                 icon={Wallet}
                 accent="text-danger"
                 accentBg="bg-danger/10"
@@ -262,8 +263,8 @@ export default function AnalyticsPage() {
 
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
               <section className="rounded-xl border border-border bg-card p-5">
-                <h2 className="text-sm font-semibold">Put In vs Reimbursed</h2>
-                <p className="mt-0.5 text-xs text-muted-foreground">Last 6 months, across all companies</p>
+                <h2 className="text-sm font-semibold">Paid personally vs Reimbursed</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">Last 6 months, across all companies{currencyNote}</p>
                 <div className="mt-4 h-64">
                   {hasFinanceData ? (
                     <ResponsiveContainer width="100%" height="100%">
@@ -286,7 +287,7 @@ export default function AnalyticsPage() {
                           formatter={(value) => formatCurrency(Number(value), displayCurrency)}
                         />
                         <Legend wrapperStyle={{ fontSize: 12 }} />
-                        <Bar dataKey="Put In" fill="var(--danger)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                        <Bar dataKey="Paid personally" fill="var(--danger)" radius={[4, 4, 0, 0]} maxBarSize={28} />
                         <Bar dataKey="Reimbursed" fill="var(--success)" radius={[4, 4, 0, 0]} maxBarSize={28} />
                       </BarChart>
                     </ResponsiveContainer>
@@ -381,7 +382,7 @@ export default function AnalyticsPage() {
               <section className="rounded-xl border border-border bg-card p-5">
                 <div className="flex items-center gap-2">
                   <Wallet className="size-4 text-muted-foreground" />
-                  <h2 className="text-sm font-semibold">Put In by Company</h2>
+                  <h2 className="text-sm font-semibold">Spent by Company{currencyNote}</h2>
                 </div>
                 <div className="mt-4 h-64">
                   {companyExpenses.length > 0 ? (
@@ -408,7 +409,7 @@ export default function AnalyticsPage() {
                         />
                         <Bar
                           dataKey="amount"
-                          name="Put In"
+                          name="Spent"
                           fill="var(--danger)"
                           radius={[0, 4, 4, 0]}
                           maxBarSize={20}
