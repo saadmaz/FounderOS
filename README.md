@@ -91,6 +91,7 @@ The app reads its public Firebase settings from `.env`. Server-only secrets for 
 | `npm run typecheck` | Type-check with `tsc` |
 | `npm test` | Run the unit tests once (Vitest) |
 | `npm run test:watch` | Run the unit tests in watch mode |
+| `npm run test:rules` | Test `firestore.rules` in the emulator (needs Java and the Firebase CLI) |
 | `npm run emulators` | `firebase emulators:start` |
 | `npm run seed` | `node scripts/seed.mjs` |
 | `npm run postinstall` | `patch-package` |
@@ -102,7 +103,9 @@ The app reads its public Firebase settings from `.env`. Server-only secrets for 
 
 Unit tests live in `__tests__/` folders next to the code. They cover the pure business logic (recurring series, reporting periods, time and billing totals, `.ics` export, formatting) and the file storage API, including who may open or delete each file. They run in a fixed time zone (`Asia/Colombo`, set in `vitest.config.ts`) so date maths gives the same result everywhere.
 
-CI runs lint, typecheck and tests on every push to `main` and every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+`tests/rules/` tests `firestore.rules`: workspace isolation, co-founder company scoping and role limits. The browser talks to Firestore directly, so those rules are what enforces access.
+
+CI runs lint, typecheck, both test suites and the Worker build on every push to `main` and every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 ## Project structure
 
@@ -132,6 +135,8 @@ Documents, receipts, logos and avatars live in the private R2 bucket `founderos-
 ## Deployment
 
 Deployed to Cloudflare Workers (`wrangler.jsonc`). A new environment needs the bucket (`npx wrangler r2 bucket create founderos-files`) and the secrets above.
+
+Merging to `main` deploys the Worker only. Changes to `firestore.rules`, `storage.rules` or the indexes need `firebase deploy --only firestore,storage`.
 
 ## Licence
 
