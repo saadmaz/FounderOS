@@ -136,7 +136,11 @@ service cloud.firestore {
     match /workspaces/{workspaceId} {
       allow read: if isMember(workspaceId);
       allow create: if isSignedIn() && request.resource.data.createdBy == request.auth.uid;
-      allow update, delete: if isOwnerOrAdmin(workspaceId);
+      // createdBy is what the owner bootstrap rule below trusts, so it can
+      // never change - otherwise an admin could make themselves an owner.
+      allow update: if isOwnerOrAdmin(workspaceId) &&
+        request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if isOwnerOrAdmin(workspaceId);
 
       match /members/{memberId} {
         allow read: if isMember(workspaceId);
