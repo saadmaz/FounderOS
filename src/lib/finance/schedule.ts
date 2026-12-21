@@ -28,6 +28,20 @@ export function budgetPeriodRange(budget: Pick<Budget, "period" | "periodStart">
   return [budget.periodStart, nextPeriodStart(budget.periodStart, budget.period)];
 }
 
+/** The dates a budget covers, for display: whole months as "Dec 2026" or
+ * "Oct – Dec 2026", anything else as full first and last days. */
+export function budgetPeriodLabel(budget: Pick<Budget, "period" | "periodStart">): string {
+  const [start, end] = budgetPeriodRange(budget);
+  const lastDay = new Date(end);
+  lastDay.setDate(lastDay.getDate() - 1);
+  const wholeMonths = new Date(start).getDate() === 1;
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    year: "numeric",
+    ...(wholeMonths ? {} : { day: "numeric" }),
+  }).formatRange(start, lastDay);
+}
+
 /** Spend counted against a budget: same company, category and currency (no
  * exchange rates here, so another currency can't be added in), dated within
  * the budget's period, whoever paid for it. */
