@@ -2,8 +2,10 @@
 
 import { FileText, Paperclip, Upload, X } from "lucide-react";
 import { useRef } from "react";
+import { FileLink } from "@/components/shared/file-link";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { attachmentId } from "@/lib/data/attachments";
 import type { FinanceAttachment } from "@/lib/types";
 
 /**
@@ -14,12 +16,17 @@ import type { FinanceAttachment } from "@/lib/types";
  */
 export function AttachmentField({
   label,
+  collection,
+  recordId,
   existing,
   onRemoveExisting,
   files,
   onFilesChange,
 }: {
   label: string;
+  collection: "expenses" | "investments";
+  /** Unset while creating a record, when there are no existing files yet. */
+  recordId: string | undefined;
   existing: FinanceAttachment[];
   onRemoveExisting: (attachment: FinanceAttachment) => void;
   files: File[];
@@ -46,18 +53,18 @@ export function AttachmentField({
         <div className="space-y-1.5">
           {existing.map((att) => (
             <div
-              key={att.publicId}
+              key={attachmentId(att)}
               className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2"
             >
-              <a
-                href={att.url}
-                target="_blank"
-                rel="noopener noreferrer"
+              <FileLink
+                collection={collection}
+                recordId={recordId ?? ""}
+                fileKey={att.key}
                 className="flex min-w-0 items-center gap-2 text-sm hover:underline"
               >
                 <FileText className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate">{att.name}</span>
-              </a>
+              </FileLink>
               <Button
                 type="button"
                 variant="ghost"

@@ -1,9 +1,9 @@
 "use client";
 
 import { addDoc, collection, deleteField, doc, orderBy, updateDoc, deleteDoc } from "firebase/firestore";
-import { deleteCloudinaryAsset } from "@/lib/cloudinary";
 import { db } from "@/lib/firebase/client";
 import type { Investment, InvestmentStatus } from "@/lib/types";
+import { deleteAttachments } from "./attachments";
 import { now, omitUndefined } from "./firestore-helpers";
 import { companyConstraints, scopeKey, useCompanyScope } from "./company-scope";
 import { useCollection } from "./use-collection";
@@ -74,15 +74,13 @@ export async function setInvestmentStatus(
 }
 
 /** Deletes the investment and, best-effort, every attached document - a
- * Cloudinary hiccup shouldn't block someone from deleting the underlying
+ * storage hiccup shouldn't block someone from deleting the underlying
  * investment record (mirrors deleteExpense). */
 export async function deleteInvestment(
   workspaceId: string,
   investmentId: string,
   documents?: Investment["documents"]
 ) {
-  await Promise.all(
-    (documents ?? []).map((d) => deleteCloudinaryAsset(d.publicId, d.resourceType).catch(() => {}))
-  );
+  await deleteAttachments("investments", investmentId, documents);
   return deleteDoc(doc(db, path(workspaceId), investmentId));
 }

@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AttachmentField } from "@/components/finance/attachment-field";
 import { CurrencySelect } from "@/components/finance/currency-select";
 import { PersonField, type PersonValue } from "@/components/finance/person-field";
-import { deleteCloudinaryAsset, uploadDocumentToCloudinary } from "@/lib/cloudinary";
+import { resolveAttachments, withoutAttachments } from "@/lib/data/attachments";
 import { omitUndefined } from "@/lib/data/firestore-helpers";
 import { createInvestment, setInvestmentInvestor, updateInvestment } from "@/lib/data/investments";
 import { companyPeople } from "@/lib/finance/ledger";
@@ -154,31 +154,6 @@ export function InvestmentFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, investment]);
 
-  /** Uploads every newly staged file, drops any existing document the user
-   * removed (best-effort Cloudinary cleanup - a hiccup there shouldn't block
-   * saving the investment), and returns the full resulting list. */
-  async function resolveDocuments(): Promise<FinanceAttachment[]> {
-    const uploaded = await Promise.all(
-      documentFiles.map(async (file) => {
-        const result = await uploadDocumentToCloudinary(file, `founderos/${workspaceId}/investment-documents`);
-        return {
-          url: result.url,
-          publicId: result.publicId,
-          resourceType: result.resourceType as FinanceAttachment["resourceType"],
-          name: file.name,
-          size: file.size,
-        };
-      })
-    );
-    for (const att of removedDocuments) {
-      deleteCloudinaryAsset(att.publicId, att.resourceType).catch(() => {});
-    }
-    const kept = (investment?.documents ?? []).filter(
-      (att) => !removedDocuments.some((r) => r.publicId === att.publicId)
-    );
-    return [...kept, ...uploaded];
-  }
-
   async function onSubmit(values: FormValues) {
     if (!investor.memberId && !investor.name?.trim()) {
       setInvestorError("Who put this money in?");
@@ -191,7 +166,12 @@ export function InvestmentFormDialog({
     setSubmitting(true);
     try {
       const date = new Date(`${values.date}T00:00:00`).getTime();
-      const documents = await resolveDocuments();
+      const documents = await resolveAttachments(
+        workspaceId,
+        "investments",
+        investment ? { id: investment.id, attachments: investment.documents } : null,
+        { added: documentFiles, removed: removedDocuments }
+      );
       const payload = omitUndefined({
         companyId: values.companyId,
         type: values.type,
@@ -347,9 +327,9 @@ export function InvestmentFormDialog({
 
           <AttachmentField
             label="Documents (optional)"
-            existing={(investment?.documents ?? []).filter(
-              (att) => !removedDocuments.some((r) => r.publicId === att.publicId)
-            )}
+            collection="investments"
+            recordId={investment?.id}
+            existing={withoutAttachments(investment?.documents, removedDocuments)}
             onRemoveExisting={(att) => setRemovedDocuments((prev) => [...prev, att])}
             files={documentFiles}
             onFilesChange={setDocumentFiles}

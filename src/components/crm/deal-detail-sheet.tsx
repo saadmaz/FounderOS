@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { openFileWithToast } from "@/components/shared/file-link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -253,8 +254,8 @@ export function DealDetailSheet({
     );
   }
 
-  async function handleDownloadDocument(doc: DocumentFile) {
-    window.open(doc.url, "_blank", "noopener,noreferrer");
+  function handleDownloadDocument(doc: DocumentFile) {
+    openFileWithToast({ collection: "documents", recordId: doc.id, fileKey: doc.key });
   }
 
   async function handleDeleteDocument(doc: DocumentFile) {

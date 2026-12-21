@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FileLink, openFileWithToast } from "@/components/shared/file-link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/shared/table-skeleton";
 import { DocumentFormDialog } from "@/components/documents/document-form-dialog";
@@ -81,7 +82,7 @@ export function CompanyDocumentsPanel({ company }: { company: Company }) {
   const dealById = useMemo(() => new Map(deals.map((d) => [d.id, d])), [deals]);
 
   function handleDownload(docFile: DocumentFile) {
-    window.open(docFile.url, "_blank", "noopener,noreferrer");
+    openFileWithToast({ collection: "documents", recordId: docFile.id, fileKey: docFile.key });
   }
 
   async function handleDelete(docFile: DocumentFile) {
@@ -145,11 +146,11 @@ export function CompanyDocumentsPanel({ company }: { company: Company }) {
                   return (
                     <TableRow key={d.id} className="hover:bg-secondary/40">
                       <TableCell className="py-2.5 whitespace-normal">
-                        <a
-                          href={d.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-start gap-2.5"
+                        <FileLink
+                          collection="documents"
+                          recordId={d.id}
+                          fileKey={d.key}
+                          className="flex items-start gap-2.5 text-left"
                         >
                           <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${bgClass}`}>
                             <Icon className={`size-4 ${iconClass}`} />
@@ -177,7 +178,7 @@ export function CompanyDocumentsPanel({ company }: { company: Company }) {
                               {formatFileSize(d.size)} · {formatDate(d.date ?? d.createdAt)}
                             </span>
                           </span>
-                        </a>
+                        </FileLink>
                       </TableCell>
                       <TableCell className="hidden py-2 text-sm text-muted-foreground sm:table-cell">
                         {formatFileSize(d.size)}

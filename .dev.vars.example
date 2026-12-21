@@ -8,8 +8,8 @@ FIREBASE_ADMIN_CLIENT_EMAIL=
 # Paste with literal \n line breaks; admin.ts converts them back.
 FIREBASE_ADMIN_PRIVATE_KEY=
 
-CLOUDINARY_API_KEY=
-CLOUDINARY_API_SECRET=
+# Signs short-lived file download links. Any long random string.
+FILE_LINK_SECRET=
 
 RESEND_API_KEY=
 RESEND_FROM_EMAIL=

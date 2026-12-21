@@ -2,7 +2,7 @@
 
 import { addDoc, collection, deleteDoc, deleteField, doc, orderBy, updateDoc, where } from "firebase/firestore";
 import { trackEvent } from "@/lib/analytics";
-import { deleteCloudinaryAsset, uploadDocumentToCloudinary } from "@/lib/cloudinary";
+import { deleteFile, uploadFile } from "@/lib/files/client";
 import { db } from "@/lib/firebase/client";
 import type { DocumentFile } from "@/lib/types";
 import { now } from "./firestore-helpers";
@@ -62,7 +62,7 @@ export function useDocumentsByDeal(workspaceId: string | null, dealId: string | 
 }
 
 /**
- * Uploads the file to Cloudinary, then writes the metadata doc that the
+ * Uploads the file to storage, then writes the metadata doc that the
  * rest of the app (list, filters, etc.) actually queries against.
  */
 export async function uploadDocument(
@@ -78,10 +78,7 @@ export async function uploadDocument(
     date?: number;
   }
 ) {
-  const { url, publicId, resourceType } = await uploadDocumentToCloudinary(
-    input.file,
-    `founderos/${workspaceId}/documents`
-  );
+  const key = await uploadFile(workspaceId, "documents", input.file);
 
   const ts = now();
   const ref = await addDoc(collection(db, path(workspaceId)), {
@@ -91,22 +88,20 @@ export async function uploadDocument(
     ...(input.dealId ? { dealId: input.dealId } : {}),
     name: input.name?.trim() || input.file.name,
     ...(input.description ? { description: input.description } : {}),
-    url,
-    publicId,
-    resourceType,
+    key,
     contentType: input.file.type || "application/octet-stream",
     size: input.file.size,
     uploadedBy: input.uploadedBy,
     date: input.date ?? ts,
     createdAt: ts,
   });
-  trackEvent("document_uploaded", { resource_type: resourceType, size: input.file.size });
+  trackEvent("document_uploaded", { content_type: input.file.type, size: input.file.size });
   return ref;
 }
 
 /**
  * Edits a document's metadata (title, description, company) - the
- * underlying Cloudinary asset is untouched. `companyId` uses deleteField()
+ * stored file itself is untouched. `companyId` uses deleteField()
  * rather than being omitted or written as `null`: updateDoc only ever
  * touches the keys it's given, so clearing "no company" has to actually
  * remove the field to match how uploadDocument never writes it in the
@@ -127,12 +122,10 @@ export async function updateDocument(
   return result;
 }
 
-/** Removes both the Cloudinary asset (via a server route - deleting needs
- * the API secret) and the Firestore metadata doc. Throws if the Cloudinary
- * delete fails, rather than silently deleting only the metadata - fetch()
- * doesn't reject on a non-2xx response, so that check has to be explicit. */
+/** Removes both the stored file and the Firestore metadata doc. Throws if
+ * the file delete fails, rather than silently deleting only the metadata. */
 export async function deleteDocument(workspaceId: string, document: DocumentFile) {
-  await deleteCloudinaryAsset(document.publicId, document.resourceType);
+  if (document.key) await deleteFile({ collection: "documents", recordId: document.id, key: document.key });
   const result = await deleteDoc(doc(db, path(workspaceId), document.id));
   trackEvent("document_deleted");
   return result;

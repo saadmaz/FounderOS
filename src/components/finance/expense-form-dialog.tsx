@@ -27,7 +27,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { AttachmentField } from "@/components/finance/attachment-field";
 import { PersonField, type PersonValue } from "@/components/finance/person-field";
-import { deleteCloudinaryAsset, uploadDocumentToCloudinary } from "@/lib/cloudinary";
+import { resolveAttachments, withoutAttachments } from "@/lib/data/attachments";
 import { omitUndefined } from "@/lib/data/firestore-helpers";
 import {
   createExpense,
@@ -176,31 +176,6 @@ export function ExpenseFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, expense]);
 
-  /** Uploads every newly staged file, drops any existing receipt the user
-   * removed (best-effort Cloudinary cleanup - a hiccup there shouldn't block
-   * saving the expense), and returns the full resulting list. */
-  async function resolveReceipts(): Promise<FinanceAttachment[]> {
-    const uploaded = await Promise.all(
-      receiptFiles.map(async (file) => {
-        const result = await uploadDocumentToCloudinary(file, `founderos/${workspaceId}/receipts`);
-        return {
-          url: result.url,
-          publicId: result.publicId,
-          resourceType: result.resourceType as FinanceAttachment["resourceType"],
-          name: file.name,
-          size: file.size,
-        };
-      })
-    );
-    for (const att of removedReceipts) {
-      deleteCloudinaryAsset(att.publicId, att.resourceType).catch(() => {});
-    }
-    const kept = (expense?.receipts ?? []).filter(
-      (att) => !removedReceipts.some((r) => r.publicId === att.publicId)
-    );
-    return [...kept, ...uploaded];
-  }
-
   async function onSubmit(values: FormValues) {
     const personal = values.fundedBy === "personal";
     if (personal && !payer.memberId && !payer.name?.trim()) {
@@ -218,7 +193,12 @@ export function ExpenseFormDialog({
     try {
       const date = new Date(`${values.date}T00:00:00`).getTime();
       const reimbursedAt = new Date(`${values.reimbursedAt}T00:00:00`).getTime();
-      const receipts = await resolveReceipts();
+      const receipts = await resolveAttachments(
+        workspaceId,
+        "expenses",
+        expense ? { id: expense.id, attachments: expense.receipts } : null,
+        { added: receiptFiles, removed: removedReceipts }
+      );
       const newInterval = values.recurring ? values.recurringInterval : undefined;
       if (isEditing && expense) {
         // Status and recurringInterval are each handled separately via
@@ -504,9 +484,9 @@ export function ExpenseFormDialog({
 
           <AttachmentField
             label="Receipts (optional)"
-            existing={(expense?.receipts ?? []).filter(
-              (att) => !removedReceipts.some((r) => r.publicId === att.publicId)
-            )}
+            collection="expenses"
+            recordId={expense?.id}
+            existing={withoutAttachments(expense?.receipts, removedReceipts)}
             onRemoveExisting={(att) => setRemovedReceipts((prev) => [...prev, att])}
             files={receiptFiles}
             onFilesChange={setReceiptFiles}

@@ -31,8 +31,9 @@ export async function verifyRequestUser(request: Request): Promise<DecodedIdToke
   }
 }
 
-/** The caller's role in a workspace, or null if they aren't a member. */
-export async function getMemberRole(workspaceId: string, uid: string): Promise<Role | null> {
-  const snap = await getAdminFirestore().doc(`workspaces/${workspaceId}/members/${uid}`).get();
-  return snap.exists ? ((snap.data()?.role as Role | undefined) ?? null) : null;
+/** The caller's membership, or null if they aren't a member. `companyIds`
+ * is what a co-founder is limited to; empty for every other role. */
+export async function getMember(workspaceId: string, uid: string): Promise<{ role: Role; companyIds: string[] } | null> {
+  const data = (await getAdminFirestore().doc(`workspaces/${workspaceId}/members/${uid}`).get()).data();
+  return data?.role ? { role: data.role as Role, companyIds: (data.companyIds as string[] | undefined) ?? [] } : null;
 }

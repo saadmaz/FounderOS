@@ -860,7 +860,7 @@ export function FinancePanel({ company }: { company?: Company }) {
                                 <Repeat className="size-3.5" />
                               </span>
                             )}
-                            <AttachmentPreview attachments={e.receipts} label="Receipts" />
+                            <AttachmentPreview collection="expenses" recordId={e.id} attachments={e.receipts} label="Receipts" />
                           </div>
                         </TableCell>
                         <TableCell className="py-2 text-sm capitalize text-muted-foreground">
@@ -1125,7 +1125,7 @@ export function FinancePanel({ company }: { company?: Company }) {
                                   ` · from ${balanceByKey.get(investorKey(inv))?.name ?? "—"}`}
                               </p>
                             </div>
-                            <AttachmentPreview attachments={inv.documents} label="Documents" />
+                            <AttachmentPreview collection="investments" recordId={inv.id} attachments={inv.documents} label="Documents" />
                           </div>
                         </TableCell>
                         <TableCell className="py-2">

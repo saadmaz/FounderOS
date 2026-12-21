@@ -35,7 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { uploadImageToCloudinary } from "@/lib/cloudinary";
+import { uploadPublicImage } from "@/lib/files/client";
 import { createCompany, updateCompany } from "@/lib/data/companies";
 import { omitUndefined } from "@/lib/data/firestore-helpers";
 import { toDateInputValue } from "@/lib/format";
@@ -225,10 +225,10 @@ export function CompanyFormDialog({
     if (!file || !workspace) return;
     setUploadingLogo(true);
     try {
-      const url = await uploadImageToCloudinary(file, `founderos/${workspace.id}/logos`);
+      const url = await uploadPublicImage(workspace.id, "logos", file);
       setValue("logoUrl", url, { shouldValidate: true });
-    } catch {
-      toast.error("Couldn't upload the logo. Try again.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't upload the logo. Try again.");
     } finally {
       setUploadingLogo(false);
     }
