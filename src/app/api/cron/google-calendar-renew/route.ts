@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/auth/shared-secret";
 import { getAdminFirestore } from "@/lib/firebase/admin";
 import { startWatch } from "@/lib/google-calendar/watch";
 import type { GoogleCalendarConnection } from "@/lib/types";
@@ -7,21 +8,13 @@ export const runtime = "nodejs";
 
 const RENEW_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** worker.ts's scheduled() handler sends this as a Bearer header for
- * cron-triggered requests (schedules in wrangler.jsonc). Rejects everything else, including a guessed URL hit
- * directly. */
-function isAuthorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  return Boolean(secret) && request.headers.get("authorization") === `Bearer ${secret}`;
-}
-
 /** Google Calendar watch() channels expire after ~7 days - renews any
  * connection's channel expiring within the next 24h. Best-effort per
  * connection (see startWatch), so this is also how a connection made
  * before domain verification was completed picks up real-time delivery
  * for the first time. */
 export async function GET(request: Request) {
-  if (!isAuthorized(request)) {
+  if (!isCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

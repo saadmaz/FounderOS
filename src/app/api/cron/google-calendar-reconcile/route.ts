@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isCronRequest } from "@/lib/auth/shared-secret";
 import { getAdminFirestore } from "@/lib/firebase/admin";
 import { runFullSync } from "@/lib/google-calendar/full-sync";
 import type { GoogleCalendarConnection } from "@/lib/types";
@@ -13,11 +14,6 @@ export const runtime = "nodejs";
 // google-calendar/client.ts is sized against it.
 export const maxDuration = 60;
 
-function isAuthorized(request: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-  return Boolean(secret) && request.headers.get("authorization") === `Bearer ${secret}`;
-}
-
 /**
  * The resilience backstop for the whole sync system: runs a full sync (see
  * runFullSync) for every connection on a timer, regardless of whether
@@ -30,7 +26,7 @@ function isAuthorized(request: Request): boolean {
  * already mid-sync from a manual "Sync now" click, rather than piling on.
  */
 export async function GET(request: Request) {
-  if (!isAuthorized(request)) {
+  if (!isCronRequest(request)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

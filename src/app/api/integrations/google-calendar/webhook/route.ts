@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { matchesSecret } from "@/lib/auth/shared-secret";
 import { getAdminFirestore } from "@/lib/firebase/admin";
 import { pullChangesForConnection } from "@/lib/google-calendar/sync";
 
@@ -13,8 +14,7 @@ export const runtime = "nodejs";
  */
 export async function POST(request: Request) {
   const channelToken = request.headers.get("x-goog-channel-token");
-  const expected = process.env.GOOGLE_CALENDAR_WEBHOOK_TOKEN;
-  if (!expected || channelToken !== expected) {
+  if (!matchesSecret(channelToken, process.env.GOOGLE_CALENDAR_WEBHOOK_TOKEN)) {
     return NextResponse.json({ error: "Invalid channel token" }, { status: 403 });
   }
 
