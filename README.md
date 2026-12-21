@@ -61,6 +61,7 @@ A project by [Saad Mazhar](https://www.saadmaz.com).
 - React Hook Form
 - Zod
 - OpenNext for Cloudflare
+- Cloudflare R2 (file storage)
 
 ## Getting started
 
@@ -76,7 +77,7 @@ The app reads its public Firebase settings from `.env`. Server-only secrets for 
 | Secret | Used for |
 | --- | --- |
 | `FIREBASE_ADMIN_*` | Server-side Firebase Admin access |
-| `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Signed file uploads |
+| `FILE_LINK_SECRET` | Signs short-lived file download links |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_REPLY_TO` | Invite and notification emails |
 | `GOOGLE_OAUTH_*`, `GOOGLE_CALENDAR_WEBHOOK_TOKEN` | Google Calendar sync |
 | `CRON_SECRET` | Authenticates the Worker's scheduled calls to `/api/cron/*` |
@@ -99,7 +100,7 @@ The app reads its public Firebase settings from `.env`. Server-only secrets for 
 
 ## Testing
 
-Unit tests live in `src/lib/__tests__/` and cover the pure business logic: recurring series, reporting periods, time and billing totals, `.ics` export and formatting. They run in a fixed time zone (`Asia/Colombo`, set in `vitest.config.ts`) so date maths gives the same result everywhere.
+Unit tests live in `__tests__/` folders next to the code. They cover the pure business logic (recurring series, reporting periods, time and billing totals, `.ics` export, formatting) and the file storage API, including who may open or delete each file. They run in a fixed time zone (`Asia/Colombo`, set in `vitest.config.ts`) so date maths gives the same result everywhere.
 
 CI runs lint, typecheck and tests on every push to `main` and every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
@@ -112,6 +113,7 @@ src/
   lib/
     data/       Firestore reads and writes, one file per collection
     auth/       Firebase Authentication helpers
+    files/      File storage (Cloudflare R2): keys, access rules, signed links
     finance/    Budget and currency logic
     __tests__/  Unit tests
 scripts/        Seed and maintenance scripts
@@ -119,9 +121,17 @@ worker.ts       Cloudflare Worker entry (scheduled jobs)
 firestore.rules, storage.rules   Security rules
 ```
 
+## File storage
+
+Documents, receipts, logos and avatars live in the private R2 bucket `founderos-files`, bound to the Worker as `FILES`, so there are no storage keys to manage. `npm run dev` uses a local simulation of it.
+
+- Uploads and deletes go through `/api/files`, which checks the caller's workspace role.
+- Documents and receipts are private. A file is readable by exactly the people who can read the record it's attached to, and opens through a signed link that lasts 5 minutes.
+- Logos and avatars are public, at unguessable URLs.
+
 ## Deployment
 
-Deployed to Cloudflare Workers (`wrangler.jsonc`).
+Deployed to Cloudflare Workers (`wrangler.jsonc`). A new environment needs the bucket (`npx wrangler r2 bucket create founderos-files`) and the secrets above.
 
 ## Licence
 

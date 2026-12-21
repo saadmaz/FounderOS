@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FileLink, openFileWithToast } from "@/components/shared/file-link";
 import { EmptyState } from "@/components/shared/empty-state";
 import { TableSkeleton } from "@/components/shared/table-skeleton";
 import { PageHeader } from "@/components/shared/page-header";
@@ -89,7 +90,7 @@ export default function DocumentsPage() {
   const memberById = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
 
   function handleDownload(docFile: DocumentFile) {
-    window.open(docFile.url, "_blank", "noopener,noreferrer");
+    openFileWithToast({ collection: "documents", recordId: docFile.id, fileKey: docFile.key });
   }
 
   async function handleDelete(docFile: DocumentFile) {
@@ -174,11 +175,11 @@ export default function DocumentsPage() {
                   return (
                     <TableRow key={d.id} className="hover:bg-secondary/40">
                       <TableCell className="py-2.5 whitespace-normal">
-                        <a
-                          href={d.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-start gap-2.5"
+                        <FileLink
+                          collection="documents"
+                          recordId={d.id}
+                          fileKey={d.key}
+                          className="flex items-start gap-2.5 text-left"
                         >
                           <span className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${bgClass}`}>
                             <Icon className={`size-4 ${iconClass}`} />
@@ -206,7 +207,7 @@ export default function DocumentsPage() {
                               {formatFileSize(d.size)} · {company?.name ?? formatDate(d.date ?? d.createdAt)}
                             </span>
                           </span>
-                        </a>
+                        </FileLink>
                       </TableCell>
                       <TableCell className="hidden py-2 sm:table-cell">
                         {company ? (

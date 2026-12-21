@@ -1,5 +1,9 @@
 import path from "node:path";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
+
+// Gives `next dev` a local simulation of the R2 binding in wrangler.jsonc.
+if (process.env.NODE_ENV === "development") void initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
   turbopack: {

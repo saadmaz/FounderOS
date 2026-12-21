@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { openFileWithToast } from "@/components/shared/file-link";
 import { LinkedinLogo } from "@/components/shared/brand-icons";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -320,8 +321,8 @@ function ContactDetailSheetInner({
     }
   }
 
-  async function handleDownloadDocument(doc: DocumentFile) {
-    window.open(doc.url, "_blank", "noopener,noreferrer");
+  function handleDownloadDocument(doc: DocumentFile) {
+    openFileWithToast({ collection: "documents", recordId: doc.id, fileKey: doc.key });
   }
 
   async function handleDeleteDocument(doc: DocumentFile) {

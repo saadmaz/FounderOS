@@ -9,6 +9,13 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  // Uploaded files (src/lib/files). Private: only the Worker can reach it.
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      "bucket_name": "founderos-files"
+    }
+  ],
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",

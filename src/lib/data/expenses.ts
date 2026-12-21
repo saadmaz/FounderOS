@@ -10,7 +10,7 @@ import {
   deleteDoc,
   writeBatch,
 } from "firebase/firestore";
-import { deleteCloudinaryAsset } from "@/lib/cloudinary";
+import { deleteAttachments } from "./attachments";
 import { db } from "@/lib/firebase/client";
 import type { Expense, ExpenseFunding, ExpenseStatus } from "@/lib/types";
 import { budgetPeriodRange } from "./budgets";
@@ -206,11 +206,9 @@ export async function rolloverRecurringExpenses(workspaceId: string, expenses: E
 }
 
 /** Deletes the expense and, best-effort, every attached receipt - a
- * Cloudinary hiccup shouldn't block someone from deleting the underlying
+ * storage hiccup shouldn't block someone from deleting the underlying
  * expense record. */
 export async function deleteExpense(workspaceId: string, expenseId: string, receipts?: Expense["receipts"]) {
-  await Promise.all(
-    (receipts ?? []).map((r) => deleteCloudinaryAsset(r.publicId, r.resourceType).catch(() => {}))
-  );
+  await deleteAttachments("expenses", expenseId, receipts);
   return deleteDoc(doc(db, path(workspaceId), expenseId));
 }

@@ -321,13 +321,12 @@ export const EXPENSE_FUNDING: { value: ExpenseFunding; label: string; hint: stri
   { value: "company", label: "Company funds", hint: "Paid from the money invested in the company" },
 ];
 
-/** A receipt uploaded to Cloudinary and attached to an expense. publicId +
- * resourceType are kept (not just the url) because deleting a Cloudinary
- * asset later needs both. */
+/** A file attached to a finance record (an expense's receipt, an
+ * investment's document). */
 export interface FinanceAttachment {
-  url: string;
-  publicId: string;
-  resourceType: "image" | "video" | "raw";
+  /** R2 object key (see src/lib/files/keys.ts). Missing only when the file
+   * was already lost before the move to R2. */
+  key?: string;
   name: string;
   size: number;
 }
@@ -655,9 +654,9 @@ export interface DocumentFile {
   dealId?: string;
   name: string;
   description?: string;
-  url: string; // Cloudinary secure_url - stable, safe to use directly
-  publicId: string; // Cloudinary public_id, needed to delete the asset later
-  resourceType: "image" | "video" | "raw"; // Cloudinary's asset bucket, needed to delete it
+  /** R2 object key (see src/lib/files/keys.ts). Missing only when the file
+   * was already lost before the move to R2. */
+  key?: string;
   contentType: string;
   size: number;
   uploadedBy: string; // WorkspaceMember id

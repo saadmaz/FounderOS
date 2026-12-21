@@ -3,6 +3,7 @@
 import { ExternalLink, Upload as UploadIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { FileLink } from "@/components/shared/file-link";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import {
@@ -137,7 +138,7 @@ export function DocumentFormDialog({
       }
       onOpenChange(false);
     } catch (err) {
-      // Surface the real reason (Cloudinary preset/size error, Firestore
+      // Surface the real reason (file too large, Firestore
       // permission-denied, ...) instead of a generic message - a bare
       // "throws an error" report gives no way to tell which without this.
       console.error(`Document ${isEditing ? "update" : "upload"} failed:`, err);
@@ -165,15 +166,15 @@ export function DocumentFormDialog({
 
         <div className="space-y-4">
           {isEditing && editingDocument ? (
-            <a
-              href={editingDocument.url}
-              target="_blank"
-              rel="noopener noreferrer"
+            <FileLink
+              collection="documents"
+              recordId={editingDocument.id}
+              fileKey={editingDocument.key}
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground hover:underline"
             >
               <ExternalLink className="size-3.5" />
               View original file · {formatFileSize(editingDocument.size)}
-            </a>
+            </FileLink>
           ) : (
             <div className="space-y-1.5">
               <Label>File</Label>
