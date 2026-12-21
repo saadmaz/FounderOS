@@ -65,7 +65,7 @@ A project by [Saad Mazhar](https://www.saadmaz.com).
 
 ## Getting started
 
-You need Node.js 20 or later.
+You need Node.js 24.12 or later.
 
 ```bash
 npm install
