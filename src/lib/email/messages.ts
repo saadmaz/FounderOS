@@ -70,22 +70,3 @@ export function inviteEmail(
   };
 }
 
-export function emailChangedNotice(oldEmail: string, link: string): EmailMessage {
-  const heading = "Your account email is changing";
-  const paragraphs = [
-    `Someone requested to change the email on your FounderOS account away from ${oldEmail}.`,
-    "If this was you, no action is needed. If it wasn't, click below to undo the change and secure your account.",
-  ];
-  return {
-    subject: "Your FounderOS account email is changing",
-    html: renderAuthEmail({
-      preheader: "Your FounderOS account email is changing",
-      heading,
-      paragraphs,
-      buttonLabel: "Undo this change",
-      buttonUrl: link,
-      footnote: "If you made this change yourself, you can safely ignore this email.",
-    }),
-    text: renderAuthEmailText({ heading, paragraphs, buttonUrl: link }),
-  };
-}
