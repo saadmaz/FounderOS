@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Budget, Expense } from "@/lib/types";
-import { budgetActualSpend, budgetPeriodRange, dueBudgets, dueExpenses, nextPeriodStart } from "../schedule";
+import { budgetActualSpend, budgetPeriodLabel, budgetPeriodRange, dueBudgets, dueExpenses, nextPeriodStart } from "../schedule";
 
 const day = (y: number, m: number, d: number) => new Date(y, m - 1, d).getTime();
 const budget = (o: Partial<Budget> = {}) =>
@@ -86,5 +86,20 @@ describe("dueExpenses", () => {
   it("continues from the latest occurrence", () => {
     const feb = expense({ id: "f", recurringInterval: "monthly", recurringRootId: "r", date: day(2026, 2, 28) });
     expect(dueExpenses([rent, feb], day(2026, 3, 31)).map((d) => d.data.date)).toEqual([day(2026, 3, 31)]);
+  });
+});
+
+describe("budgetPeriodLabel", () => {
+  const label = (period: "monthly" | "quarterly" | "yearly", y: number, m: number, d: number) =>
+    budgetPeriodLabel({ period, periodStart: new Date(y, m - 1, d).getTime() }).replace(/\s/g, " ");
+
+  it("names whole months", () => {
+    expect(label("monthly", 2026, 12, 1)).toBe("Dec 2026");
+    expect(label("quarterly", 2026, 10, 1)).toBe("Oct – Dec 2026");
+    expect(label("yearly", 2026, 1, 1)).toBe("Jan – Dec 2026");
+  });
+
+  it("gives full dates for a mid-month start", () => {
+    expect(label("monthly", 2026, 12, 15)).toBe("Dec 15, 2026 – Jan 14, 2027");
   });
 });

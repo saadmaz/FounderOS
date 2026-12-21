@@ -86,7 +86,7 @@ import {
   UNASSIGNED,
   type PersonBalance,
 } from "@/lib/finance/ledger";
-import { budgetActualSpend, budgetPeriodRange } from "@/lib/finance/schedule";
+import { budgetActualSpend, budgetPeriodLabel, budgetPeriodRange } from "@/lib/finance/schedule";
 import { deleteVendor, useVendors } from "@/lib/data/vendors";
 import { formatCurrency, formatDate, formatMixedCurrencyTotal, toDateInputValue } from "@/lib/format";
 import { scrollMainToTop } from "@/lib/scroll";
@@ -1024,7 +1024,8 @@ export function FinancePanel({ company }: { company?: Company }) {
                           </span>
                         )}
                       </div>
-                      <div className="mt-4 space-y-1.5">
+                      <p className="mt-3 text-xs text-muted-foreground">{budgetPeriodLabel(b)}</p>
+                      <div className="mt-1.5 space-y-1.5">
                         <div className="flex items-baseline justify-between text-sm">
                           <span className={cn("font-semibold", overBudget && "text-danger")}>
                             {formatCurrency(actual, b.currency)}

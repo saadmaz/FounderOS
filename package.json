@@ -29,7 +29,7 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "date-fns": "^4.4.0",
-    "firebase": "^12.16.0",
+    "firebase": "^13.5.1",
     "framer-motion": "^12.42.2",
     "jose": "^6.2.18",
     "lucide-react": "^1.27.0",
@@ -66,5 +66,11 @@
   },
   "allowScripts": {
     "workerd@1.20261127.1": true
+  },
+  "overrides": {
+    "terser": "^5.51.3"
+  },
+  "engines": {
+    "node": ">=24.12.0"
   }
 }
