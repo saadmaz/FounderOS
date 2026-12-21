@@ -16,6 +16,16 @@
       "bucket_name": "founderos-files"
     }
   ],
+  // Branch builds run `wrangler preview`, which needs its own bindings. They get
+  // a separate bucket so a preview can never touch real files.
+  "previews": {
+    "r2_buckets": [
+      {
+        "binding": "FILES",
+        "bucket_name": "founderos-files-preview"
+      }
+    ]
+  },
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
